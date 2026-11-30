@@ -1,7 +1,7 @@
 [package]
 name = "geg-gastro-sim"
 version = "0.0.0"
-description = "Fake GEG Gastro ordering portal for tests, with synthetic data and injected errors"
+description = "Fake GEG Gastro ordering portal for tests, with synthetic data and injected errors (unofficial, not affiliated with GEG Gastro Service GmbH)"
 keywords = ["geg-gastro", "school-meals", "testing", "mock"]
 categories = ["development-tools::testing"]
 readme = "README.md"

@@ -1,7 +1,7 @@
 [package]
 name = "geg-gastro"
 version = "0.0.0"
-description = "CLI and MCP server for school meal orders on GEG Gastro: menu, orders, balance, invoices, ordering and cancelling"
+description = "CLI and MCP server for school meal orders on GEG Gastro: menu, orders, balance, invoices, ordering and cancelling (unofficial, not affiliated with GEG Gastro Service GmbH)"
 keywords = ["geg-gastro", "school-meals", "catering", "mcp", "cli"]
 categories = ["command-line-utilities"]
 readme = "../../README.md"

@@ -1,7 +1,7 @@
 [package]
 name = "geg-gastro-core"
 version = "0.0.0"
-description = "Client for the GEG Gastro school meal ordering portal: menu, orders, balance and invoices"
+description = "Client for the GEG Gastro school meal ordering portal: menu, orders, balance and invoices (unofficial, not affiliated with GEG Gastro Service GmbH)"
 keywords = ["geg-gastro", "school-meals", "catering", "scraper"]
 categories = ["api-bindings"]
 readme = "README.md"

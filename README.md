@@ -8,6 +8,10 @@
 [![Maintainability](https://qlty.sh/gh/udondan/projects/geg-gastro/maintainability.svg)](https://qlty.sh/gh/udondan/projects/geg-gastro)
 [![License](https://img.shields.io/github/license/udondan/geg-gastro)](https://github.com/udondan/geg-gastro/blob/main/LICENSE)
 
+> [!NOTE]
+> Unofficial community project. Not affiliated with, endorsed or authorized by
+> GEG Gastro Service GmbH or schulmenueplaner.de.
+
 CLI and MCP server for school meal orders on the
 [GEG Gastro ordering portal](https://www.bestellung-geggastro.de): the menu,
 orders, balance, invoices, children and standing orders of an account.
@@ -324,9 +328,12 @@ meant for people and can change at any time.
 
 ## Disclaimer
 
-This project is not affiliated with GEG Gastro or the operator of the
-ordering portal. The portal has no API: `geg-gastro` reads its web pages,
-which can change at any time.
+This is an unofficial, independent open-source project and is not affiliated
+with GEG Gastro Service GmbH or schulmenueplaner.de. GEG Gastro is a name or
+trademark of GEG Gastro Service GmbH. The name is used only to describe
+compatibility. The portal has no API: `geg-gastro` reads its web pages, which
+can change at any time. Use at your own risk and in accordance with the terms of
+use of the ordering portal.
 
 ## Security and contributing
 
