@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 # The same files as `ignore` in codecov.yml.
-IGNORED: set[str] = set()
+# The keychain of the machine, which tests must not touch.
+IGNORED: set[str] = {"crates/geg-gastro/src/keychain.rs"}
 
 
 def git(*args):

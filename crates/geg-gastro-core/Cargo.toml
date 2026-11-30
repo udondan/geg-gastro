@@ -12,6 +12,26 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+directories = "6.0.0"
+# The bundled time zone database, so the portal's local time works on systems
+# without one, like a minimal container.
+jiff = { version = "1.0.3", features = ["serde", "tzdb-bundle-always"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "form", "gzip", "http2", "query", "rustls-no-provider"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+schemars = "1.2.3"
+scraper = { version = "0.29.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["sync"] }
+toml = "1.2.3"
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+geg_gastro_sim.workspace = true
+tempfile = "=3.27.0"
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true
