@@ -21,6 +21,8 @@ pub const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ap
 const ACCEPT: &str =
     "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
 const ACCEPT_LANGUAGE: &str = "de-DE,de;q=0.9,en;q=0.8";
+/// The `Accept` of a script that asks for JSON.
+const ACCEPT_JSON: &str = "application/json, text/javascript, */*; q=0.01";
 
 const LOGIN: &str = "/login/";
 /// Where the login leads.
@@ -99,14 +101,25 @@ impl Client {
     /// Fetches a page after logging in. If the portal asks for a login
     /// again, logs in once more.
     pub async fn get(&self, path: &str) -> Result<Response, Error> {
+        self.request(path, false).await
+    }
+
+    /// Sends `path` the way the script of the page at its path does, after
+    /// logging in: the portal answers such requests, like an order, with
+    /// JSON, and others with the page.
+    pub async fn script(&self, path: &str) -> Result<Response, Error> {
+        self.request(path, true).await
+    }
+
+    async fn request(&self, path: &str, script: bool) -> Result<Response, Error> {
         let session = self.ensure_login().await?;
-        let response = self.fetch(path).await?;
+        let response = self.fetch(path, script).await?;
         if !response.login {
             return Ok(response.response);
         }
         tracing::debug!(path = shown(path), "the session ended");
         self.login_again(session).await?;
-        let response = self.fetch(path).await?;
+        let response = self.fetch(path, script).await?;
         if response.login {
             return Err(Error::SessionExpired);
         }
@@ -183,9 +196,19 @@ impl Client {
         }
     }
 
-    async fn fetch(&self, path: &str) -> Result<Fetched, Error> {
+    async fn fetch(&self, path: &str, script: bool) -> Result<Fetched, Error> {
         let url = self.url(path)?;
-        self.send(self.http.get(url), path).await
+        let mut request = self.http.get(url.clone());
+        if script {
+            // The headers jQuery and the browser add.
+            let mut page = url;
+            page.set_query(None);
+            request = request
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header(header::ACCEPT, ACCEPT_JSON)
+                .header(header::REFERER, page.as_str());
+        }
+        self.send(request, path).await
     }
 
     async fn send(&self, request: reqwest::RequestBuilder, path: &str) -> Result<Fetched, Error> {

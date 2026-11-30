@@ -58,6 +58,12 @@ async fn orders_a_meal() {
     let request = sim.requests().pop().unwrap();
     assert_eq!(request.method, "GET");
     assert_eq!(request.path, "/kunden/essen/2026/49/");
+    // Like the script of the page: the portal ignores other order requests.
+    assert!(request.script);
+    assert_eq!(
+        request.referer,
+        Some(format!("{}/kunden/essen/2026/49/", sim.url()))
+    );
 
     // One meal a day.
     let error = portal.order(MAX, FREE, "Zertifiziert").await.unwrap_err();
