@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/udondan/geg-gastro/compare/geg-gastro-v1.0.0...geg-gastro-v1.1.0) (2026-11-30)
+
+
+### Features
+
+* persist the portal session across processes ([#13](https://github.com/udondan/geg-gastro/issues/13)) ([64e711b](https://github.com/udondan/geg-gastro/commit/64e711b4881ae92b5316c5b541daa677e0e90908)), closes [#12](https://github.com/udondan/geg-gastro/issues/12)
+
+
+### Dependencies
+
+* geg-gastro-core 1.1.0
+  * persist the portal session across processes ([#13](https://github.com/udondan/geg-gastro/issues/13)) ([64e711b](https://github.com/udondan/geg-gastro/commit/64e711b4881ae92b5316c5b541daa677e0e90908)), closes [#12](https://github.com/udondan/geg-gastro/issues/12)
+
 ## 1.0.0 (2026-11-30)
 
 
