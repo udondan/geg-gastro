@@ -92,6 +92,7 @@ mod tests {
             cancel_until: None,
             can_reorder: true,
             note: Some("Hinweis".to_owned()),
+            order_key: None,
         };
         assert_eq!(
             state(&meal),

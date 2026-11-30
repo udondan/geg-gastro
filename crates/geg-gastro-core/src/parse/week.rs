@@ -147,6 +147,7 @@ struct Form {
     order_until: Option<DateTime>,
     cancel_until: Option<DateTime>,
     note: Option<String>,
+    order_key: Option<String>,
 }
 
 fn child(panel: ElementRef<'_>, now: DateTime) -> Result<ChildWeek, String> {
@@ -270,12 +271,17 @@ fn form(form: ElementRef<'_>) -> Form {
         .as_deref()
         .and_then(|t| t.strip_prefix("Abbestellbar bis:"))
         .and_then(datetime);
-    let quantity = form
-        .select(&selector("input[name=current-quantity]"))
-        .next()
-        .and_then(|input| input.value().attr("value")?.trim().parse().ok())
+    let input = |name: &str| {
+        form.select(&selector(&format!("input[name={name}]")))
+            .next()
+            .and_then(|input| input.value().attr("value"))
+            .map(str::trim)
+    };
+    let quantity = input("current-quantity")
+        .and_then(|value| value.parse().ok())
         .unwrap_or(0);
     Form {
+        order_key: input("order").and_then(some),
         child_id,
         quantity,
         can_reorder: form.value().attr("data-can-reorder") == Some("1"),
@@ -326,6 +332,7 @@ fn meal(line: &str, cell: &Cell, now: DateTime) -> Meal {
             cancel_until: None,
             can_reorder: false,
             note: None,
+            order_key: None,
         };
     };
     let ordered = form.quantity.max(cell.quantity);
@@ -345,5 +352,6 @@ fn meal(line: &str, cell: &Cell, now: DateTime) -> Meal {
         cancel_until: form.cancel_until,
         can_reorder: form.can_reorder,
         note: form.note.clone().filter(|_| ordered == 0 && !can_order),
+        order_key: form.order_key.clone(),
     }
 }

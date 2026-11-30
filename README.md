@@ -122,6 +122,8 @@ Bookings from 2026-11-24 to 2026-11-30
 | `invoices list` | The invoices, newest first |
 | `invoices download <name> [--file F] [--force]` | Saves the PDF document of an invoice |
 | `subscription` | The standing orders of the children (read only) |
+| `order <day> <line> --child C [--yes]` | Orders a meal, which costs its price |
+| `cancel <day> --child C [--yes] [--final]` | Cancels the meal of a child on a day, which refunds it |
 | `config show\|path\|get\|set\|unset` | The configuration file |
 | `mcp [--http [ADDR]]` | The MCP server |
 | `completion <shell>` | The completion script |
@@ -134,6 +136,18 @@ Bookings from 2026-11-24 to 2026-11-30
   the others at the end. Days and times are those of the portal, in
   Europe/Berlin.
 - `invoices download` never replaces an existing file without `--force`.
+- `order` and `cancel` ask before they change anything; without a terminal
+  they need `--yes`. `order` takes the menu line by its name or a part of
+  it, like `veggie`, and checks the menu first: a child gets one meal a
+  day, and only before the deadline. To change a meal, cancel it first.
+  After the order deadline a cancelled meal cannot be ordered again, so
+  `cancel` then needs `--final`.
+
+```console
+$ geg-gastro order 2026-12-02 veggie --child Max --yes
+Ordered Veggie for Muster, Max on Wed 2026-12-02: Kartoffelpuffer mit Apfelmus
+Balance: 59.50 EUR (-3.50 EUR)
+```
 
 ### Output
 
@@ -151,7 +165,14 @@ format on stderr, with a stable `status`, and the exit code is 1:
 | `ambiguous_child` | The name fits several children; see `candidates` |
 | `unknown_child` | No child has that name or number |
 | `not_found` | The portal does not have the week or invoice |
-| `invalid_input` | (MCP) A day, week or child could not be read; the CLI reports these as usage errors |
+| `unknown_menu` | No orderable menu line on that day fits the name; see `candidates` |
+| `no_menu` | Nothing can be ordered on that day, like a weekend or a holiday |
+| `day_already_ordered` | The child has a meal on that day already |
+| `deadline_passed` | The deadline to order or cancel has passed |
+| `final_cancel_requires_confirmation` | The meal cannot be ordered again once cancelled; confirm with `--final` (MCP: `allow_final`) |
+| `not_ordered` | The child has no meal on that day to cancel |
+| `portal_error` | The portal refused the order or cancellation, with its reason |
+| `invalid_input` | A day, week or child could not be read (the CLI reports these as usage errors), or a change was not confirmed |
 | `unavailable`, `timeout` | The portal did not answer, or failed |
 | `unexpected_page` | The portal sent a page `geg-gastro` cannot read; it may have changed |
 | `config_error` | The configuration file or a setting is invalid |
@@ -162,9 +183,12 @@ the cookies or the CSRF token.
 
 ## MCP server
 
-`geg-gastro mcp` serves six read-only tools to an MCP client on stdin and
-stdout. Each has an output schema and returns a one-line summary followed by
-the same JSON as the CLI.
+`geg-gastro mcp` serves eight tools to an MCP client on stdin and stdout:
+six that read, and two that order and cancel meals. Each has an output
+schema and returns a one-line summary followed by the same JSON as the CLI.
+`geg_order` and `geg_cancel` are marked as destructive, so that clients ask
+before calling them, and the instructions of the server tell the model to
+ask the user first.
 
 | Tool | Returns |
 | --- | --- |
@@ -174,6 +198,8 @@ the same JSON as the CLI.
 | `geg_ledger` | The bookings of the balance in a period |
 | `geg_invoices` | The invoices |
 | `geg_subscription` | The standing orders of the children |
+| `geg_order` | Orders a meal, and returns the change of the balance |
+| `geg_cancel` | Cancels a meal; `allow_final` for one that cannot be ordered again |
 
 With the login in the keychain, for example in Claude Code:
 

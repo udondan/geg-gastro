@@ -5,6 +5,7 @@ pub mod children;
 pub mod invoices;
 pub mod ledger;
 pub mod login;
+pub mod order;
 pub mod orders;
 pub mod subscription;
 pub mod week;

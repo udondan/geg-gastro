@@ -190,6 +190,13 @@ pub fn menu_id(day: Date, line: &Line) -> i64 {
     40_000 + i64::from((day - FIRST_DAY).get_days()) * 10 + line.code
 }
 
+/// The day and the line code of a menu number.
+pub fn menu_of(menu: i64) -> Option<(Date, i64)> {
+    let offset = menu.checked_sub(40_000).filter(|&offset| offset >= 0)?;
+    let day = FIRST_DAY.checked_add((offset / 10).days()).ok()?;
+    Some((day, offset % 10))
+}
+
 /// Until when a meal can be ordered: noon the day before.
 pub fn order_until(day: Date) -> DateTime {
     day.saturating_sub(1.day())

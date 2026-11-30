@@ -5,7 +5,9 @@
 
 use std::io::Write;
 
-use geg_gastro_core::model::{Account, ErrorBody, Invoices, Ledger, Orders, Subscriptions};
+use geg_gastro_core::model::{
+    Account, ErrorBody, Invoices, Ledger, OrderChange, Orders, Subscriptions,
+};
 use jiff::civil::{Date, DateTime};
 
 mod menu;
@@ -107,6 +109,30 @@ pub(crate) fn orders(orders: &Orders, out: &mut impl Write) -> Result {
             ));
         }
     }
+    t.write(out)
+}
+
+/// What an order or a cancellation changed.
+pub(crate) fn change(change: &OrderChange, out: &mut impl Write) -> Result {
+    let mut t = Text::default();
+    let done = if change.ordered > 0 {
+        "Ordered"
+    } else {
+        "Cancelled"
+    };
+    t.line(format_args!(
+        "{done} {} for {} on {}: {}",
+        clean(&change.line),
+        clean(&change.child),
+        day(change.date),
+        clean(&change.description)
+    ));
+    t.line(format_args!(
+        "Balance: {} ({}{})",
+        change.balance,
+        if change.change.cents > 0 { "+" } else { "" },
+        change.change
+    ));
     t.write(out)
 }
 

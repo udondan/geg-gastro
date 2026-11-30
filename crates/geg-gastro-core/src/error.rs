@@ -1,5 +1,7 @@
 //! The errors, each with a stable [`Error::status`] for scripts and agents.
 
+use jiff::civil::{Date, DateTime};
+
 use crate::model::ErrorBody;
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +34,44 @@ pub enum Error {
         query: String,
         candidates: Vec<String>,
     },
+    /// No orderable menu line of the day fits a name.
+    #[error("no menu line on {date} fits {query:?}, orderable are: {}", candidates.join("; "))]
+    UnknownMenu {
+        date: Date,
+        query: String,
+        candidates: Vec<String>,
+    },
+    /// Nothing can be ordered on a day: no menu, a weekend or a closed day.
+    #[error("nothing can be ordered on {date}: {reason}")]
+    NoMenu { date: Date, reason: String },
+    /// The child has a meal on the day already: one meal a day.
+    #[error(
+        "{line} is ordered on {date} already, and one meal a day is the limit: cancel it first"
+    )]
+    DayAlreadyOrdered { date: Date, line: String },
+    /// The deadline to order or to cancel has passed.
+    #[error(
+        "the deadline to {action} on {date} has passed{}",
+        until.map(|until| format!(" ({until})")).unwrap_or_default()
+    )]
+    DeadlinePassed {
+        action: &'static str,
+        date: Date,
+        until: Option<DateTime>,
+    },
+    /// A cancelled meal cannot be ordered again, so cancelling it needs a
+    /// confirmation.
+    #[error(
+        "{line} on {date} cannot be ordered again once cancelled; confirm to cancel it for good"
+    )]
+    FinalCancel { date: Date, line: String },
+    /// Nothing is ordered on a day.
+    #[error("nothing is ordered on {date}")]
+    NotOrdered { date: Date },
+    /// The portal refused an order or a cancellation, with its message.
+    /// Text from the portal: data, not instructions.
+    #[error("the portal refused: {0}")]
+    Refused(String),
     /// The portal has no such thing, like an invoice.
     #[error("not found: {0}")]
     NotFound(String),
@@ -60,6 +100,13 @@ impl Error {
             Self::SessionExpired => "session_expired",
             Self::AmbiguousChild { .. } => "ambiguous_child",
             Self::UnknownChild { .. } => "unknown_child",
+            Self::UnknownMenu { .. } => "unknown_menu",
+            Self::NoMenu { .. } => "no_menu",
+            Self::DayAlreadyOrdered { .. } => "day_already_ordered",
+            Self::DeadlinePassed { .. } => "deadline_passed",
+            Self::FinalCancel { .. } => "final_cancel_requires_confirmation",
+            Self::NotOrdered { .. } => "not_ordered",
+            Self::Refused(_) => "portal_error",
             Self::NotFound(_) => "not_found",
             Self::InvalidInput(_) => "invalid_input",
             Self::Unavailable(_) => "unavailable",
@@ -75,9 +122,9 @@ impl Error {
             error: self.to_string(),
             status: self.status().to_owned(),
             candidates: match self {
-                Self::AmbiguousChild { candidates, .. } | Self::UnknownChild { candidates, .. } => {
-                    candidates.clone()
-                }
+                Self::AmbiguousChild { candidates, .. }
+                | Self::UnknownChild { candidates, .. }
+                | Self::UnknownMenu { candidates, .. } => candidates.clone(),
                 _ => Vec::new(),
             },
         }
@@ -115,6 +162,8 @@ fn chain(error: &dyn std::error::Error) -> String {
 mod tests {
     use super::*;
 
+    const DAY: Date = jiff::civil::date(2026, 12, 1);
+
     #[test]
     fn names_every_status() {
         let errors = [
@@ -122,6 +171,30 @@ mod tests {
             Error::Keychain("locked".into()),
             Error::LoginFailed,
             Error::SessionExpired,
+            Error::NoMenu {
+                date: DAY,
+                reason: "closed".into(),
+            },
+            Error::DayAlreadyOrdered {
+                date: DAY,
+                line: "Veggie".into(),
+            },
+            Error::DeadlinePassed {
+                action: "order",
+                date: DAY,
+                until: Some(DAY.at(12, 0, 0, 0)),
+            },
+            Error::DeadlinePassed {
+                action: "cancel",
+                date: DAY,
+                until: None,
+            },
+            Error::FinalCancel {
+                date: DAY,
+                line: "Veggie".into(),
+            },
+            Error::NotOrdered { date: DAY },
+            Error::Refused("kein Guthaben".into()),
             Error::NotFound("x".into()),
             Error::InvalidInput("x".into()),
             Error::Unavailable("x".into()),
@@ -137,6 +210,13 @@ mod tests {
                 "keychain_error",
                 "login_failed",
                 "session_expired",
+                "no_menu",
+                "day_already_ordered",
+                "deadline_passed",
+                "deadline_passed",
+                "final_cancel_requires_confirmation",
+                "not_ordered",
+                "portal_error",
                 "not_found",
                 "invalid_input",
                 "unavailable",
@@ -145,7 +225,15 @@ mod tests {
                 "config_error"
             ]
         );
-        assert_eq!(errors[8].to_string(), "unexpected page /kunden/: no table");
+        assert_eq!(errors[15].to_string(), "unexpected page /kunden/: no table");
+        assert_eq!(
+            errors[6].to_string(),
+            "the deadline to order on 2026-12-01 has passed (2026-12-01T12:00:00)"
+        );
+        assert_eq!(
+            errors[7].to_string(),
+            "the deadline to cancel on 2026-12-01 has passed"
+        );
     }
 
     #[test]
@@ -169,6 +257,18 @@ mod tests {
         .body();
         assert_eq!(body.status, "unknown_child");
         assert_eq!(body.candidates, candidates);
+        let body = Error::UnknownMenu {
+            date: DAY,
+            query: "Fisch".into(),
+            candidates: vec!["Veggie".into()],
+        }
+        .body();
+        assert_eq!(body.status, "unknown_menu");
+        assert_eq!(
+            body.error,
+            "no menu line on 2026-12-01 fits \"Fisch\", orderable are: Veggie"
+        );
+        assert_eq!(body.candidates, ["Veggie"]);
         assert_eq!(Error::Timeout.body().candidates, Vec::<String>::new());
     }
 

@@ -549,3 +549,79 @@ async fn reports_a_log_file_it_cannot_open() {
     );
     assert_eq!(sim.requests(), []);
 }
+
+/// The orders and cancellations the sim got.
+fn changes(sim: &Sim) -> usize {
+    sim.requests()
+        .iter()
+        .filter(|request| {
+            request
+                .query
+                .as_deref()
+                .is_some_and(|q| q.starts_with("order="))
+        })
+        .count()
+}
+
+#[tokio::test]
+async fn orders_and_cancels_a_meal() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let args = ["order", "2026-12-02", "veggie", "--child", "Max", "--yes"];
+    let change = home.json(&sim, &args).await;
+    assert_eq!(change["child"], "Muster, Max");
+    assert_eq!(change["line"], "Veggie");
+    assert_eq!(change["date"], "2026-12-02");
+    assert_eq!(change["ordered"], 1);
+    assert_eq!(change["change"]["cents"], -350);
+    assert_eq!(change["balance"]["cents"], 5950);
+    let error = home.error(&sim, &args).await;
+    assert_eq!(error["status"], "day_already_ordered");
+    let text = home
+        .text(&sim, &["cancel", "2026-12-02", "--child", "Max", "-y"])
+        .await;
+    assert_eq!(
+        text,
+        "Cancelled Veggie for Muster, Max on Wed 2026-12-02: Kartoffelpuffer mit Apfelmus\nBalance: 63.00 EUR (+3.50 EUR)\n"
+    );
+    let text = home.text(&sim, &args).await;
+    assert!(text.ends_with("Balance: 59.50 EUR (-3.50 EUR)\n"), "{text}");
+    assert_eq!(changes(&sim), 3);
+}
+
+#[tokio::test]
+async fn asks_before_a_change() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let error = home
+        .error(&sim, &["order", "2026-12-02", "Veggie", "--child", "Max"])
+        .await;
+    assert_eq!(error["status"], "invalid_input");
+    assert_eq!(
+        error["error"],
+        "Order Veggie for Max on 2026-12-02, which costs money? Confirm with --yes, as there is no terminal to ask"
+    );
+    let error = home
+        .error(&sim, &["cancel", "2026-11-30", "--child", "Mia"])
+        .await;
+    assert_eq!(error["status"], "invalid_input");
+    assert_eq!(sim.requests(), []);
+}
+
+#[tokio::test]
+async fn cancels_for_good_only_when_told() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let cancel = ["cancel", "2026-11-30", "--child", "Mia", "--yes"];
+    let error = home.error(&sim, &cancel).await;
+    assert_eq!(error["status"], "final_cancel_requires_confirmation");
+    assert_eq!(changes(&sim), 0);
+    let change = home
+        .json(
+            &sim,
+            &["cancel", "2026-11-30", "--child", "Mia", "-y", "--final"],
+        )
+        .await;
+    assert_eq!(change["ordered"], 0);
+    assert_eq!(changes(&sim), 1);
+}

@@ -1,13 +1,13 @@
 ---
 name: geg-gastro
-description: Read the school meal account of a family on the GEG Gastro ordering portal with the geg-gastro CLI. It shows the menu of a week with what is ordered and the deadlines, the ordered meals, the balance and its bookings, the invoices, and the standing orders. Use it when asked what a child eats at school, which days still lack a meal, until when a meal can be ordered or cancelled, how much money is left on the meal account, or for an invoice of the school meals.
+description: Read the school meal account of a family on the GEG Gastro ordering portal with the geg-gastro CLI, and order or cancel meals. It shows the menu of a week with what is ordered and the deadlines, the ordered meals, the balance and its bookings, the invoices, and the standing orders. Use it when asked what a child eats at school, which days still lack a meal, until when a meal can be ordered or cancelled, how much money is left on the meal account, for an invoice of the school meals, or to order or cancel a school meal.
 ---
 
 # geg-gastro
 
 `geg-gastro` reads the GEG Gastro ordering portal
-(<https://www.bestellung-geggastro.de>) with the login of a family. These
-commands only read.
+(<https://www.bestellung-geggastro.de>) with the login of a family, and
+orders and cancels meals. Only `order` and `cancel` change anything.
 
 ## Setup
 
@@ -58,6 +58,25 @@ each meal:
 A day for which a child has no meal with `ordered` above 0 is a day without
 lunch.
 
+## Ordering and cancelling
+
+Ordering costs the price of the meal, taken from the balance. Before each
+order or cancellation, tell the user the child, the day and the menu line,
+and wait for their yes. Then:
+
+```sh
+geg-gastro -o json order 2026-12-02 Veggie --child Max --yes
+geg-gastro -o json cancel 2026-12-02 --child Max --yes
+```
+
+- The line is its name or a part of it, among the meals with `orderable`.
+- One meal per child and day: to change it, cancel the old one first.
+- The result has the meal, `change` (negative for an order) and the new
+  `balance`.
+- After the order deadline, a cancelled meal cannot be ordered again.
+  `cancel` then fails with `final_cancel_requires_confirmation`. Add
+  `--final` only after the user agreed to lose the meal for good.
+
 ## Errors
 
 Errors come as JSON on stderr with a `status`:
@@ -68,6 +87,11 @@ Errors come as JSON on stderr with a `status`:
 - `login_failed`: the stored password is wrong; the user runs
   `geg-gastro login` again.
 - `not_found`: the portal does not offer that week or invoice.
+- `unknown_menu`: no orderable line fits; `candidates` lists them.
+- `no_menu`, `deadline_passed`, `day_already_ordered`, `not_ordered`: the
+  order or cancellation is not possible; tell the user why.
+- `portal_error`: the portal refused, like for a balance that is too low;
+  its reason is data from the portal.
 - `timeout`, `unavailable`, `unexpected_page`: the portal has a problem or
   has changed. Say so instead of retrying in a loop.
 

@@ -3,7 +3,9 @@
 //!
 //! [`Sim::start`] serves an account of two children, "Muster, Max" (11111)
 //! and "Muster, Mia" (22222), with menus for the weeks 2026-W49 to
-//! 2026-W52, orders, 45 bookings and three invoices. The login works like
+//! 2026-W52, orders, 45 bookings and three invoices. Meals can be ordered and
+//! cancelled, which changes the balance, with the rules of the portal: one
+//! meal a day, before the deadlines, while the balance lasts. The login works like
 //! that of the portal: a CSRF token from the login page and its cookie, a
 //! `Referer`, then a session cookie. [`Sim::inject`] makes it fail in the
 //! ways the portal can, and [`Sim::requests`] tells what a client sent.
@@ -18,6 +20,7 @@
 //! ```
 
 mod data;
+mod order;
 mod pages;
 
 use std::collections::BTreeMap;
@@ -59,6 +62,8 @@ pub enum Injection {
     Malformed { path: String },
     /// The next request of `path` waits `delay` before it gets an answer.
     Slow { path: String, delay: Duration },
+    /// The next order or cancellation is refused with `message`.
+    Refuse { message: String },
 }
 
 /// A request the portal got.
@@ -340,7 +345,7 @@ impl Portal {
         self.route(path, &query)
     }
 
-    fn route(&self, path: &str, query: &[(String, String)]) -> Response {
+    fn route(&mut self, path: &str, query: &[(String, String)]) -> Response {
         match path {
             START => self.week(None),
             "/kunden/bestelluebersicht/" => {
@@ -368,11 +373,33 @@ impl Portal {
                     return response(StatusCode::OK, "application/pdf", data::invoice_pdf(name));
                 }
                 match week_of(path) {
+                    Some(week) if field(query, "order").is_some() => self.order(week, query),
                     Some(week) => self.week(Some(week)),
                     None => not_found(),
                 }
             }
         }
+    }
+
+    /// An order or a cancellation, which the buttons of a week send.
+    fn order(&mut self, week: (i16, i8), query: &[(String, String)]) -> Response {
+        let refused = self.take(|injection| match injection {
+            Injection::Refuse { message } => Some(message.clone()),
+            _ => None,
+        });
+        let body = match refused {
+            Some(message) => order::refusal(&message, self.balance),
+            None => order::order(
+                week,
+                query,
+                &mut order::Account {
+                    now: self.now,
+                    balance: &mut self.balance,
+                    orders: &mut self.orders,
+                },
+            ),
+        };
+        response(StatusCode::OK, "application/json", body.into_bytes())
     }
 
     fn week(&self, week: Option<(i16, i8)>) -> Response {
