@@ -51,10 +51,11 @@ trap cleanup EXIT
 
 # step NAME FILE CHECK ARGS...: runs geg-gastro with ARGS, keeps its JSON in
 # FILE below the work directory and checks it with the jq expression CHECK.
+# The error of a failed call stays in FILE.err.
 step() {
 	local name=$1 file=$work/$2 check=$3
 	shift 3
-	if "$bin" -o json "$@" >"$file" 2>/dev/null && jq -e "$check" "$file" >/dev/null 2>&1; then
+	if "$bin" -o json "$@" >"$file" 2>"$file.err" && jq -e "$check" "$file" >/dev/null 2>&1; then
 		echo "ok      $name"
 	else
 		echo "failed  $name"
@@ -78,26 +79,41 @@ read_all() {
 	step "standing orders" subscription.json '.children | type == "array"' subscription
 }
 
-# The latest open day on which a child has no meal yet, and a meal that can
-# be ordered and ordered again after a cancellation, as
-# "<day> <child number> <line>".
+# Sets target to the latest open day on which a child has no meal yet, and a
+# meal that can be ordered and ordered again after a cancellation, as
+# "<day> <child number> <line>", or to nothing if no week has one. Fails if a
+# week cannot be read.
 free_day() {
-	local week found
+	local week
+	target=""
 	for week in $(jq -r '.weeks[].id' "$work/menu.json" | sort -r); do
-		"$bin" -o json menu --week "$week" >"$work/candidate.json" 2>/dev/null || continue
-		found=$(jq -r '
+		step "menu of a week" candidate.json '.children | type == "array"' menu --week "$week" || return
+		target=$(jq -r '
 			[.children[] | select(.child_id != null) | .child_id as $child
 			 | .days[] | select(.closed == null)
 			 | select(all(.meals[]; .ordered == 0))
 			 | .date as $day
 			 | .meals[] | select(.orderable and .can_order and .can_reorder)
 			 | "\($day) \($child) \(.line)"]
-			| sort | last // empty' "$work/candidate.json")
-		if [ -n "$found" ]; then
-			echo "$found"
+			| sort | last // empty' "$work/candidate.json") || {
+			echo "failed  find a free day"
+			failed=1
+			return 1
+		}
+		if [ -n "$target" ]; then
 			return
 		fi
 	done
+}
+
+# Whether the order in FILE.err was refused before anything was ordered: a
+# check of the client or a refusal of the portal. After a timeout or an
+# unexpected answer, the meal may be ordered all the same.
+refused() {
+	jq -e '.status | IN("credentials_missing", "keychain_error", "login_failed",
+		"ambiguous_child", "unknown_child", "unknown_menu", "no_menu",
+		"day_already_ordered", "deadline_passed", "portal_error",
+		"invalid_input", "config_error")' "$work/$1.err" >/dev/null 2>&1
 }
 
 order_and_cancel() {
@@ -111,17 +127,23 @@ order_and_cancel() {
 		return
 	fi
 	local target day child line before
-	target=$(free_day)
+	free_day || return
 	if [ -z "$target" ]; then
 		echo "skipped order: no free day to order on"
 		return
 	fi
 	read -r day child line <<<"$target"
 	before=$(jq '.balance.cents' "$work/account.json")
-	# Whatever the order answers, the meal may be ordered: cancel it at the
-	# end unless the cancellation below succeeds.
+	# Unless the order is refused, the meal may be ordered whatever the answer:
+	# cancel it at the end unless the cancellation below succeeds. A refused
+	# order leaves the day alone, as someone may have ordered on it meanwhile.
 	pending="$day $child"
-	step "order" order.json '.ordered == 1 and .change.cents < 0' order "$day" "$line" --child "$child" --yes || return
+	if ! step "order" order.json '.ordered == 1 and .change.cents < 0' order "$day" "$line" --child "$child" --yes; then
+		if refused order.json; then
+			pending=""
+		fi
+		return 1
+	fi
 	step "balance after the order" balance.json \
 		".balance.cents == $before + $(jq '.change.cents' "$work/order.json")" account
 	step "cancel" cancel.json '.ordered == 0 and .change.cents > 0' cancel "$day" --child "$child" --yes || return
