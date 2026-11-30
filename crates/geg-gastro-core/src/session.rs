@@ -17,7 +17,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jiff::Timestamp;
@@ -51,18 +51,27 @@ fn default_path() -> Option<PathBuf> {
     dirs::state().map(|dir| dir.join(NAME))
 }
 
-/// Removes the file and its lock. `false` if there was no file.
+/// Saves so far, which make the names of temporary files unique.
+static SAVES: AtomicU64 = AtomicU64::new(0);
+
+/// Removes the file, under the lock of the writers. `false` if there was no
+/// file. The lock file stays, so that all writers keep locking the same one.
 pub fn remove(path: &Path) -> io::Result<bool> {
-    let removed = remove_file(path)?;
-    remove_file(&lock_path(path))?;
-    Ok(removed)
+    // Without a file, it creates no lock either.
+    if let Err(error) = fs::symlink_metadata(path) {
+        return absent(error);
+    }
+    let lock = private_file(&lock_path(path), false)?;
+    lock.lock()?;
+    fs::remove_file(path).map(|()| true).or_else(absent)
 }
 
-fn remove_file(path: &Path) -> io::Result<bool> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+/// `false` if `error` says the file does not exist, else `error`.
+fn absent(error: io::Error) -> io::Result<bool> {
+    if error.kind() == io::ErrorKind::NotFound {
+        Ok(false)
+    } else {
+        Err(error)
     }
 }
 
@@ -176,7 +185,8 @@ impl SessionFile {
         }
         let temporary = {
             let mut name = self.path.as_os_str().to_owned();
-            name.push(format!(".{}.tmp", std::process::id()));
+            let n = SAVES.fetch_add(1, Ordering::Relaxed);
+            name.push(format!(".{}.{n}.tmp", std::process::id()));
             PathBuf::from(name)
         };
         let written = (|| {
@@ -419,6 +429,10 @@ mod tests {
         assert!(remove(&file.path).unwrap());
         assert!(!remove(&file.path).unwrap());
         assert!(file.load(ACCOUNT).is_none());
+        // Writers that wait for the lock keep sharing it.
+        assert!(lock_path(&file.path).exists());
+        // Under a file, which is no directory.
+        assert!(remove(&lock_path(&file.path).join(NAME)).is_err());
     }
 
     #[test]
@@ -481,8 +495,13 @@ mod tests {
                 .save(ACCOUNT, Timestamp::now(), &store.store())
                 .is_err()
         );
-        let temporary = format!("occupied.{}.tmp", std::process::id());
-        assert!(!dir.path().join(temporary).exists());
+        // Only the lock is left.
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with("occupied."))
+            .collect();
+        assert_eq!(names, ["occupied.lock"]);
     }
 
     #[test]
