@@ -1,0 +1,5 @@
+{
+  "crates/geg-gastro-core": "0.0.0",
+  "crates/geg-gastro-sim": "0.0.0",
+  "crates/geg-gastro": "0.0.0"
+}

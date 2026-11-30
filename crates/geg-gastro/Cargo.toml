@@ -1,0 +1,24 @@
+[package]
+name = "geg-gastro"
+version = "0.0.0"
+description = "CLI and MCP server for school meal orders on GEG Gastro: menu, orders, balance, invoices, ordering and cancelling"
+keywords = ["geg-gastro", "school-meals", "catering", "mcp", "cli"]
+categories = ["command-line-utilities"]
+readme = "../../README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "geg-gastro"
+path = "src/main.rs"
+
+# The binary pins exact versions, see the workspace manifest.
+[dependencies]
+clap = { version = "=4.6.10", features = ["derive", "env", "wrap_help"] }
+clap_complete = { version = "=4.6.12", features = ["unstable-dynamic"] }
+
+[lints]
+workspace = true
