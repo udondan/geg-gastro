@@ -1,0 +1,17 @@
+[package]
+name = "geg-gastro-core"
+version = "0.0.0"
+description = "Client for the GEG Gastro school meal ordering portal: menu, orders, balance and invoices"
+keywords = ["geg-gastro", "school-meals", "catering", "scraper"]
+categories = ["api-bindings"]
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

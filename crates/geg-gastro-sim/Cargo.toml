@@ -1,0 +1,17 @@
+[package]
+name = "geg-gastro-sim"
+version = "0.0.0"
+description = "Fake GEG Gastro ordering portal for tests, with synthetic data and injected errors"
+keywords = ["geg-gastro", "school-meals", "testing", "mock"]
+categories = ["development-tools::testing"]
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
