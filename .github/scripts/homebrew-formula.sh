@@ -23,7 +23,7 @@ class GegGastro < Formula
   desc "CLI and MCP server for school meal orders on GEG Gastro (unofficial)"
   homepage "https://github.com/udondan/geg-gastro"
   version "$version"
-  license "MIT"
+  license "Apache-2.0"
 
   on_macos do
     on_arm do

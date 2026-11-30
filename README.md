@@ -361,4 +361,4 @@ and [CONTRIBUTING.md](https://github.com/udondan/geg-gastro/blob/main/CONTRIBUTI
 
 ## License
 
-[MIT](https://github.com/udondan/geg-gastro/blob/main/LICENSE)
+[Apache-2.0](https://github.com/udondan/geg-gastro/blob/main/LICENSE)
