@@ -85,15 +85,13 @@
       "component": "geg-gastro-core",
       "exclude-paths": [
         "crates/geg-gastro-core/tests"
-      ],
-      "release-as": "1.0.0"
+      ]
     },
     "crates/geg-gastro-sim": {
       "component": "geg-gastro-sim",
       "exclude-paths": [
         "crates/geg-gastro-sim/tests"
-      ],
-      "release-as": "1.0.0"
+      ]
     },
     "crates/geg-gastro": {
       "component": "geg-gastro",
@@ -106,8 +104,7 @@
           "path": "server.json",
           "jsonpath": "$.version"
         }
-      ],
-      "release-as": "1.0.0"
+      ]
     }
   }
 }
