@@ -193,6 +193,22 @@ async fn confirms_final_cancellations() {
     assert_eq!(change.change.cents, 420);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_one_after_another() {
+    let sim = Sim::start().await.unwrap();
+    let portal = portal(&sim);
+    let (max, mia) = tokio::join!(
+        portal.order(MAX, FREE, "Veggie"),
+        portal.order(MIA, date(2026, 12, 8), "Veggie"),
+    );
+    let (max, mia) = (max.unwrap(), mia.unwrap());
+    // Each change is the price of its own meal, whichever came first.
+    assert_eq!(max.change.cents, -350);
+    assert_eq!(mia.change.cents, -420);
+    assert_eq!(max.balance.cents.min(mia.balance.cents), 5530);
+    assert_eq!(sim.balance_cents(), 5530);
+}
+
 #[tokio::test]
 async fn cancels_only_orders() {
     let sim = Sim::start().await.unwrap();
@@ -211,7 +227,7 @@ async fn reports_refusals() {
         status: 503,
     });
     sim.inject(Injection::Refuse {
-        message: "Ihr Guthaben reicht \"nicht\" aus.".into(),
+        message: "Ihr Guthaben\n\treicht \"nicht\" aus.".into(),
     });
     let error = portal(&sim).order(MAX, FREE, "Veggie").await.unwrap_err();
     assert_eq!(error.status(), "portal_error");

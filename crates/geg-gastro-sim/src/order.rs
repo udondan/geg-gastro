@@ -27,7 +27,14 @@ pub fn order(week: (i16, i8), query: &[(String, String)], account: &mut Account<
 
 /// The answer to a refused order.
 pub fn refusal(message: &str, balance: i64) -> String {
-    let message = message.replace('\\', "\\\\").replace('"', "\\\"");
+    let message: String = message
+        .chars()
+        .map(|c| match c {
+            '"' | '\\' => format!("\\{c}"),
+            c if c < ' ' => format!("\\u{:04x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect();
     format!(
         r#"{{"error": true, "message": "{message}", "account_balance": "{}"}}"#,
         amount(balance)
@@ -234,8 +241,8 @@ mod tests {
     #[test]
     fn escapes_messages() {
         assert_eq!(
-            refusal(r#"a "b" \c"#, 100),
-            r#"{"error": true, "message": "a \"b\" \\c", "account_balance": "1,00"}"#
+            refusal("a \"b\" \\c\nd\te", 100),
+            r#"{"error": true, "message": "a \"b\" \\c\u000ad\u0009e", "account_balance": "1,00"}"#
         );
     }
 }

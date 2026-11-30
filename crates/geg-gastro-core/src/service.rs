@@ -52,6 +52,9 @@ pub struct Period {
 #[derive(Debug)]
 pub struct GegGastro {
     client: Client,
+    /// Held from reading the menu to the answer of an order or a
+    /// cancellation, so that the change of the balance is that of one meal.
+    changing: tokio::sync::Mutex<()>,
     now: Option<Timestamp>,
 }
 
@@ -60,6 +63,7 @@ impl GegGastro {
         let now = config.now;
         Ok(Self {
             client: Client::new(config, keychain)?,
+            changing: tokio::sync::Mutex::new(()),
             now,
         })
     }
@@ -218,6 +222,7 @@ impl GegGastro {
     /// money. Reads the menu first and sends nothing unless the portal
     /// offers the order: one meal a day, before the deadline.
     pub async fn order(&self, child: &str, date: Date, line: &str) -> Result<OrderChange, Error> {
+        let _changing = self.changing.lock().await;
         let target = self.target(child, date).await?;
         if let Some(ordered) = target.day.meals.iter().find(|meal| meal.ordered > 0) {
             return Err(Error::DayAlreadyOrdered {
@@ -249,6 +254,7 @@ impl GegGastro {
         date: Date,
         allow_final: bool,
     ) -> Result<OrderChange, Error> {
+        let _changing = self.changing.lock().await;
         let target = self.target(child, date).await?;
         let meal = target
             .day
