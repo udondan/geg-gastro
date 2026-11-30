@@ -8,7 +8,7 @@ export PATH := $(TOOLCHAIN):$(PATH)
 endif
 CARGO ?= cargo
 
-.PHONY: build release run test lint coverage hooks
+.PHONY: build release run test lint coverage live hooks
 
 build:
 	@$(CARGO) build --workspace
@@ -31,6 +31,14 @@ lint:
 # the patch status of Codecov.
 coverage:
 	@.githooks/pre-push
+
+# The live tests against the real portal, with the login of
+# GEG_GASTRO_USERNAME and GEG_GASTRO_PASSWORD or the keychain. MODE=read only
+# reads; MODE=order orders a meal and cancels it again. They print only ok or
+# failed per step. CI runs them in live.yml.
+MODE ?= read
+live:
+	@bash scripts/live.sh $(MODE)
 
 # Links the hooks into the repository's hooks directory, which all worktrees
 # share. The links point to the main checkout's copies of the scripts.
