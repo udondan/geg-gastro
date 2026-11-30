@@ -49,6 +49,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Why the call that wrote FILE failed: the status of its error, a fixed code
+# like "deadline_passed", never its message, which may hold data of the
+# account. Without a status, the answer did not pass the check.
+reason() {
+	local status
+	status=$(jq -r '.status // empty' "$1.err" 2>/dev/null) || status=""
+	if [[ "$status" =~ ^[a-z_]{1,40}$ ]]; then
+		echo "$status"
+	else
+		echo "unexpected answer"
+	fi
+}
+
 # step NAME FILE CHECK ARGS...: runs geg-gastro with ARGS, keeps its JSON in
 # FILE below the work directory and checks it with the jq expression CHECK.
 # The error of a failed call stays in FILE.err.
@@ -58,7 +71,7 @@ step() {
 	if "$bin" -o json "$@" >"$file" 2>"$file.err" && jq -e "$check" "$file" >/dev/null 2>&1; then
 		echo "ok      $name"
 	else
-		echo "failed  $name"
+		echo "failed  $name ($(reason "$file"))"
 		failed=1
 		return 1
 	fi
