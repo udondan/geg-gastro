@@ -5,6 +5,11 @@ codecov:
   notify:
     wait_for_ci: false
 
+# The keychain of the machine, which tests must not touch. The same files as
+# IGNORED in scripts/patch-coverage.py.
+ignore:
+  - crates/geg-gastro/src/keychain.rs
+
 coverage:
   status:
     project:

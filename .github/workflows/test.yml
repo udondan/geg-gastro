@@ -62,6 +62,7 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       docker: ${{ steps.filter.outputs.docker }}
       actions: ${{ steps.filter.outputs.actions }}
+      tools: ${{ steps.filter.outputs.tools }}
     steps:
       - name: Check turn
         if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
@@ -90,6 +91,10 @@ jobs:
             actions:
               - .github/**
               - mise.toml
+            tools:
+              - crates/geg-gastro/tests/data/mcp-tools.json
+              - mise.toml
+              - .github/workflows/test.yml
 
   build:
     needs: [boarding-gate, changes]
@@ -259,7 +264,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # zizmor checks the actions online
 
-  # Builds the image and runs the CLI in it. Needs no network.
+  # Lints the MCP tool descriptions with the deterministic checks of Glama's
+  # Tool Definition Quality Score (TDQS). It reads the tool list of the golden
+  # file, which the tests keep equal to what the server sends. Warnings fail
+  # the job, notes only go into the summary.
+  tdqs:
+    name: TDQS
+    needs: [boarding-gate, changes]
+    # Skipped if neither the tool list nor the linter changed.
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.tools == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node npm:mcp-tdqs
+
+      - name: Lint the tool descriptions
+        run: |
+          status=0
+          tdqs lint --file crates/geg-gastro/tests/data/mcp-tools.json --server-name geg-gastro \
+            --fail-on warning --format markdown --output tdqs.md || status=$?
+          cat tdqs.md
+          cat tdqs.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  # Builds the image and runs it the way the Docker MCP Toolkit does, through
+  # a profile and the gateway. Needs no network: listing the tools sends no
+  # request.
   docker:
     name: Docker
     needs: [boarding-gate, changes]
@@ -278,8 +320,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: github:docker/mcp-gateway
+
+      - name: Install docker mcp plugin
+        run: |
+          mkdir -p ~/.docker/cli-plugins
+          ln -s "$(mise which docker-mcp)" ~/.docker/cli-plugins/docker-mcp
+          docker mcp version
+
       # The image of a release is built from its binaries in publish.yml. This
-      # job only checks that the image starts, so an
+      # job only checks that the image starts and lists its tools, so an
       # unoptimized musl build on the runner is enough. Built here and not in
       # the Docker build, the dependencies come from the cache. ring needs
       # musl-gcc.
@@ -312,6 +364,15 @@ jobs:
           docker run --rm udondan/geg-gastro --version
           docker run --rm udondan/geg-gastro --help
 
+      - run: mise run docker-register ci
+
+      # The gateway only verifies signatures of images under mcp/, and finds
+      # the locally built image without pulling it.
+      - name: List tools through the gateway
+        run: |
+          docker mcp gateway run --profile ci --dry-run --verbose 2>&1 | tee gateway.log
+          grep -E "geg-gastro: \(6 tools\)" gateway.log
+
   # The only required status check. Every job must have run and succeeded: a
   # skipped job must never let a PR become mergeable, least of all through
   # automerge. Only these may be skipped:
@@ -319,7 +380,7 @@ jobs:
   #   anyway, or when build was skipped for lack of changes;
   # - boarding-gate: for pull requests from forks;
   # - changes: outside of pull requests;
-  # - build, docker and actions: when changes found nothing they use.
+  # - build, docker, actions and tdqs: when changes found nothing they use.
   required:
     if: always()
     runs-on: ubuntu-latest
@@ -332,6 +393,7 @@ jobs:
       - coverage
       - docker
       - qlty
+      - tdqs
     steps:
       - name: Check that all jobs succeeded
         env:
@@ -347,7 +409,8 @@ jobs:
                 or (.key == "changes" and ($pr | not))
                 or (.key == "build" and $pr and $changed.code == "false")
                 or (.key == "docker" and $pr and $changed.docker == "false")
-                or (.key == "actions" and $pr and $changed.actions == "false");
+                or (.key == "actions" and $pr and $changed.actions == "false")
+                or (.key == "tdqs" and $pr and $changed.tools == "false");
               to_entries[]
               | select(.value.result != "success" and (.value.result != "skipped" or (may_skip | not)))
               | "\(.key): \(.value.result)"')
