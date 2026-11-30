@@ -165,3 +165,37 @@ async fn keeps_the_time_and_the_balance() {
     assert!(!after.contains("Bestellbar bis: 01.12.26 12:00"));
     assert!(after.contains("Bestellbar bis: 02.12.26 12:00"));
 }
+
+#[tokio::test]
+async fn orders_only_from_the_script_of_the_page() {
+    let sim = Sim::start().await.unwrap();
+    let cookies = log_in(&sim).await;
+    let path = "/kunden/essen/2026/49/?order=11111-40021-1&quantity=1&switch-order=0";
+    // A plain request gets the page and orders nothing, like on the portal.
+    let page = get(&sim, path, &cookies).await;
+    assert_eq!(page.status, 200);
+    assert!(
+        page.header("content-type")
+            .unwrap()
+            .starts_with("text/html")
+    );
+    assert_eq!(sim.balance_cents(), 6300);
+    let reply = send(
+        &sim,
+        &format!(
+            "GET {path} HTTP/1.1\r\nHost: x\r\nCookie: {cookies}\r\n\
+             X-Requested-With: XMLHttpRequest\r\nConnection: close\r\n\r\n"
+        ),
+    )
+    .await;
+    assert_eq!(reply.header("content-type"), Some("application/json"));
+    assert_eq!(sim.balance_cents(), 5950);
+    let scripts: Vec<bool> = sim
+        .requests()
+        .iter()
+        .rev()
+        .take(2)
+        .map(|r| r.script)
+        .collect();
+    assert_eq!(scripts, [true, false]);
+}

@@ -76,6 +76,9 @@ pub struct Request {
     pub form: Vec<(String, String)>,
     pub user_agent: Option<String>,
     pub referer: Option<String>,
+    /// Whether a script of a page sent it, with `X-Requested-With:
+    /// XMLHttpRequest`. Only such requests can order; others get the page.
+    pub script: bool,
 }
 
 /// A running fake portal. It stops when dropped.
@@ -195,6 +198,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: axum::extract::Reque
             form: form.clone(),
             user_agent: header_value(&parts.headers, &header::USER_AGENT),
             referer: header_value(&parts.headers, &header::REFERER),
+            script: script(&parts.headers),
         });
         portal.take(|injection| match injection {
             Injection::Slow { path: slow, delay } if *slow == path => Some(*delay),
@@ -212,6 +216,13 @@ async fn handle(State(shared): State<Arc<Shared>>, request: axum::extract::Reque
         &form,
         &parts.headers,
     )
+}
+
+/// Whether a script sent the request, as jQuery marks it.
+fn script(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-requested-with")
+        .is_some_and(|value| value == "XMLHttpRequest")
 }
 
 fn header_value(headers: &HeaderMap, name: &header::HeaderName) -> Option<String> {
@@ -342,10 +353,10 @@ impl Portal {
         if malformed.is_some() {
             return self.page("Wartung", "<p>Wartungsarbeiten</p>");
         }
-        self.route(path, &query)
+        self.route(path, &query, script(headers))
     }
 
-    fn route(&mut self, path: &str, query: &[(String, String)]) -> Response {
+    fn route(&mut self, path: &str, query: &[(String, String)], script: bool) -> Response {
         match path {
             START => self.week(None),
             "/kunden/bestelluebersicht/" => {
@@ -373,7 +384,11 @@ impl Portal {
                     return response(StatusCode::OK, "application/pdf", data::invoice_pdf(name));
                 }
                 match week_of(path) {
-                    Some(week) if field(query, "order").is_some() => self.order(week, query),
+                    // Like the portal: an order only from the script of
+                    // the page, else the page and no order.
+                    Some(week) if script && field(query, "order").is_some() => {
+                        self.order(week, query)
+                    }
                     Some(week) => self.week(Some(week)),
                     None => not_found(),
                 }

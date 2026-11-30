@@ -339,7 +339,7 @@ impl GegGastro {
         let key = key.ok_or_else(|| Error::unexpected(path, "a meal without an order key"))?;
         tracing::info!(date = %target.day.date, line = meal.line, quantity, "changing an order");
         let request = format!("{path}?order={key}&quantity={quantity}&switch-order=0");
-        let response = self.client.get(&request).await?;
+        let response = self.client.script(&request).await?;
         let answer = parse::order::answer(&response.body, quantity);
         let answer = answer.map_err(|reason| Error::unexpected(path, reason))?;
         let balance = match answer {
