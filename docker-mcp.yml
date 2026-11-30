@@ -3,7 +3,7 @@
 name: geg-gastro
 type: server
 image: udondan/geg-gastro:latest
-title: GEG Gastro school meals
+title: GEG Gastro school meals (unofficial)
 description: Reads the menu, orders, balance, invoices and standing orders of a GEG Gastro school meal account, and orders and cancels meals.
 secrets:
   - name: geg-gastro.username

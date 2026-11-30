@@ -20,7 +20,7 @@ cat <<EOF
 # frozen_string_literal: true
 
 class GegGastro < Formula
-  desc "CLI and MCP server for school meal orders on GEG Gastro"
+  desc "CLI and MCP server for school meal orders on GEG Gastro (unofficial)"
   homepage "https://github.com/udondan/geg-gastro"
   version "$version"
   license "MIT"
