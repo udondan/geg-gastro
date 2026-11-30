@@ -5,7 +5,7 @@
 
 ### Features
 
-* **geg-gastro:** say when to use each tool and how its inputs match ([#16](https://github.com/udondan/geg-gastro/issues/16)) ([6d407b4](https://github.com/udondan/geg-gastro/commit/6d407b4e9f6dcd436f486c6bd815a0550ec40a19))
+* say when to use each tool and how its inputs match ([#16](https://github.com/udondan/geg-gastro/issues/16)) ([6d407b4](https://github.com/udondan/geg-gastro/commit/6d407b4e9f6dcd436f486c6bd815a0550ec40a19))
 
 ## [1.1.0](https://github.com/udondan/geg-gastro/compare/geg-gastro-v1.0.0...geg-gastro-v1.1.0) (2026-11-30)
 
