@@ -41,6 +41,7 @@ fn command(home: &tempfile::TempDir, sim: &Sim, login: bool) -> tokio::process::
     command
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("TZ", "Europe/Berlin")
         .env("GEG_GASTRO_BASE_URL", sim.url())
         .env("GEG_GASTRO_NOW", NOW)

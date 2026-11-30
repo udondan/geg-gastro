@@ -37,7 +37,13 @@ LABEL com.docker.desktop.mcp.name="geg-gastro"
 LABEL io.modelcontextprotocol.server.name="io.github.udondan/geg-gastro"
 
 # apk upgrade pulls fixes for Alpine packages released after the base image.
-RUN apk upgrade --no-cache && adduser -D -u 10001 geg-gastro
+# The state directory exists, owned by geg-gastro, so that a new volume
+# mounted there takes its owner and mode (see README, section Docker).
+RUN apk upgrade --no-cache && adduser -D -u 10001 geg-gastro \
+    && install -d -o geg-gastro -g geg-gastro -m 700 \
+        /home/geg-gastro/.local \
+        /home/geg-gastro/.local/state \
+        /home/geg-gastro/.local/state/geg-gastro
 COPY --from=binary /usr/local/bin/geg-gastro /usr/local/bin/geg-gastro
 USER 10001
 WORKDIR /home/geg-gastro

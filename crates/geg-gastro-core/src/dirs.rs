@@ -1,6 +1,8 @@
-//! Where `geg-gastro` keeps its configuration: `~/.config/geg-gastro`, or
-//! below `$XDG_CONFIG_HOME`, on Linux and macOS, and below `%APPDATA%` on
-//! Windows.
+//! Where `geg-gastro` keeps its files. On Linux and macOS, the configuration
+//! is in `~/.config/geg-gastro` or below `$XDG_CONFIG_HOME`, and the state,
+//! like the session of the portal, in `~/.local/state/geg-gastro` or below
+//! `$XDG_STATE_HOME`. On Windows, they are below `%APPDATA%` and
+//! `%LOCALAPPDATA%`.
 
 #[cfg(not(windows))]
 use std::ffi::OsString;
@@ -28,6 +30,26 @@ pub fn config() -> Option<PathBuf> {
 #[cfg(windows)]
 pub fn config() -> Option<PathBuf> {
     directories::ProjectDirs::from("", "", NAME).map(|dirs| dirs.config_dir().to_owned())
+}
+
+/// The directory of the state, like the session. `None` if the home
+/// directory is unknown.
+#[cfg(not(windows))]
+pub fn state() -> Option<PathBuf> {
+    xdg(
+        std::env::var_os("XDG_STATE_HOME"),
+        directories::BaseDirs::new()
+            .map(|dirs| dirs.home_dir().to_owned())
+            .as_deref(),
+        ".local/state",
+    )
+}
+
+/// The directory of the state, like the session. `None` if the home
+/// directory is unknown.
+#[cfg(windows)]
+pub fn state() -> Option<PathBuf> {
+    directories::ProjectDirs::from("", "", NAME).map(|dirs| dirs.data_local_dir().to_owned())
 }
 
 /// The directory of `geg-gastro` below the XDG variable, or below its default
@@ -72,11 +94,12 @@ mod tests {
 
     #[test]
     fn lies_in_a_directory_of_geg_gastro() {
-        let dir = config().unwrap();
-        assert!(
-            dir.components().any(|part| part.as_os_str() == NAME),
-            "{}",
-            dir.display()
-        );
+        for dir in [config().unwrap(), state().unwrap()] {
+            assert!(
+                dir.components().any(|part| part.as_os_str() == NAME),
+                "{}",
+                dir.display()
+            );
+        }
     }
 }

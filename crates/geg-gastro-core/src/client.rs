@@ -1,9 +1,12 @@
 //! The HTTP client of the portal: a session with cookies, the login before
 //! the first request, and one new login when the portal ends the session.
+//! With a [session file](crate::session), it starts with the session another
+//! process stored, and stores its own.
 //!
 //! The requests look like those of a desktop browser. Nothing is retried,
 //! and neither the password nor cookies nor the CSRF token are logged.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use reqwest::header::{self, HeaderMap, HeaderValue};
@@ -13,6 +16,7 @@ use scraper::Html;
 use tokio::sync::Mutex;
 
 use crate::credentials::{Credentials, Keychain};
+use crate::session::{Account, Jar, SessionFile};
 use crate::{Config, Error, parse};
 
 /// The `User-Agent` of a current desktop browser.
@@ -46,8 +50,11 @@ pub struct Client {
     base: Url,
     config: Config,
     keychain: Keychain,
-    /// The number of logins so far, `None` before the first.
+    /// The number of logins so far, `None` before the first, `Some(0)` with a
+    /// stored session.
     session: Mutex<Option<u64>>,
+    jar: Arc<Jar>,
+    file: Option<SessionFile>,
 }
 
 impl std::fmt::Debug for Client {
@@ -79,11 +86,12 @@ impl Client {
             header::ACCEPT_LANGUAGE,
             HeaderValue::from_static(ACCEPT_LANGUAGE),
         );
+        let jar = Arc::new(Jar::default());
         let http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
             .user_agent(USER_AGENT)
             .default_headers(headers)
-            .cookie_store(true)
+            .cookie_provider(Arc::clone(&jar))
             .timeout(config.timeout)
             // Not even the protocol-level retries reqwest makes by default.
             .retry(reqwest::retry::never())
@@ -95,7 +103,17 @@ impl Client {
             config,
             keychain,
             session: Mutex::new(None),
+            jar,
+            file: None,
         })
+    }
+
+    /// Starts with the session stored in `file`, if it is of the same
+    /// account, and stores the session there. `None` keeps it in memory.
+    #[must_use]
+    pub fn with_session_file(mut self, file: Option<PathBuf>) -> Self {
+        self.file = file.map(SessionFile::new);
+        self
     }
 
     /// Fetches a page after logging in. If the portal asks for a login
@@ -115,6 +133,7 @@ impl Client {
         let session = self.ensure_login().await?;
         let response = self.fetch(path, script).await?;
         if !response.login {
+            self.store_if_changed();
             return Ok(response.response);
         }
         tracing::debug!(path = shown(path), "the session ended");
@@ -123,6 +142,7 @@ impl Client {
         if response.login {
             return Err(Error::SessionExpired);
         }
+        self.store_if_changed();
         Ok(response.response)
     }
 
@@ -147,6 +167,10 @@ impl Client {
         let mut session = self.session.lock().await;
         if let Some(number) = *session {
             return Ok(number);
+        }
+        if self.restore() {
+            *session = Some(0);
+            return Ok(0);
         }
         self.log_in().await?;
         *session = Some(1);
@@ -188,6 +212,8 @@ impl Client {
         let document = Html::parse_document(&response.response.text());
         if parse::balance(&document).is_some() {
             tracing::debug!("logged in");
+            self.jar.take_changed();
+            self.store();
             Ok(())
         } else if response.login || parse::login::is_login_page(&document) {
             Err(Error::LoginFailed)
@@ -234,6 +260,44 @@ impl Client {
             && (landed.starts_with(LOGIN)
                 || parse::login::is_login_page(&Html::parse_document(&response.text())));
         Ok(Fetched { response, login })
+    }
+
+    /// The account of the session: the username in effect and the portal.
+    fn account(&self) -> Option<Account<'_>> {
+        Some(Account {
+            username: self.config.username.as_deref()?,
+            base_url: &self.config.base_url,
+        })
+    }
+
+    /// Takes the session of the file, if it has one of this account.
+    fn restore(&self) -> bool {
+        let (Some(file), Some(account)) = (&self.file, self.account()) else {
+            return false;
+        };
+        let Some(store) = file.load(account) else {
+            return false;
+        };
+        self.jar.replace(store);
+        true
+    }
+
+    /// Stores the session if the portal changed a cookie.
+    fn store_if_changed(&self) {
+        if self.jar.take_changed() {
+            self.store();
+        }
+    }
+
+    /// Stores the session in the file. A failure only costs a login later.
+    fn store(&self) {
+        let (Some(file), Some(account)) = (&self.file, self.account()) else {
+            return;
+        };
+        let store = self.jar.store().clone();
+        if let Err(error) = file.save(account, jiff::Timestamp::now(), &store) {
+            tracing::warn!(kind = %error.kind(), "cannot store the session");
+        }
     }
 
     fn url(&self, path: &str) -> Result<Url, Error> {

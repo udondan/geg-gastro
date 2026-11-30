@@ -43,6 +43,7 @@ impl Home {
         command
             .env("HOME", home)
             .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("XDG_STATE_HOME", home.join("state"))
             .env("TZ", "Europe/Berlin")
             .env_remove("COMPLETE")
             .env_remove("SHELL")
@@ -159,12 +160,14 @@ async fn sends_nothing_without_a_login() {
         "{}",
         stderr(&output)
     );
-    // And for logout, before the keychain.
+    // Logout without a username removes only the session, and touches no
+    // keychain.
     let mut command = home.anonymous(&sim);
-    command.args(["-o", "yaml", "logout"]);
+    command.args(["-o", "text", "logout"]);
     let output = run(command).await;
-    assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).contains("status: credentials_missing"));
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "no stored session to remove\n");
+    assert_eq!(sim.requests(), []);
 }
 
 #[tokio::test]
@@ -624,4 +627,108 @@ async fn cancels_for_good_only_when_told() {
         .await;
     assert_eq!(change["ordered"], 0);
     assert_eq!(changes(&sim), 1);
+}
+
+/// The logins the sim got so far.
+fn logins(sim: &Sim) -> usize {
+    sim.requests()
+        .iter()
+        .filter(|r| r.method == "POST" && r.path == "/login/")
+        .count()
+}
+
+#[tokio::test]
+async fn the_next_run_uses_the_session() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    home.json(&sim, &["account"]).await;
+    let file = home.path().join("state/geg-gastro/session.json");
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(file.parent().unwrap()), 0o700);
+    // The log shows no cookie.
+    let output = home.run(&sim, &["-vv", "-o", "json", "account"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stderr(&output).contains("uses the stored session"));
+    assert!(!stderr(&output).contains("session0"), "{}", stderr(&output));
+    assert_eq!(logins(&sim), 1);
+    let text = home.text(&sim, &["config", "show"]).await;
+    assert!(
+        text.contains(&format!("session_file     {}", file.display())),
+        "{text}"
+    );
+    // Logout removes the session.
+    let mut command = home.anonymous(&sim);
+    command.args(["-o", "json", "logout"]);
+    let output = run(command).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let done: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(done["message"], "removed the stored session");
+    assert!(!file.exists());
+    home.json(&sim, &["account"]).await;
+    assert_eq!(logins(&sim), 2);
+}
+
+#[tokio::test]
+async fn runs_at_once_share_the_session() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let args: &[&str] = &["account"];
+    let accounts = tokio::join!(
+        home.json(&sim, args),
+        home.json(&sim, args),
+        home.json(&sim, args),
+        home.json(&sim, args),
+    );
+    for account in [accounts.0, accounts.1, accounts.2, accounts.3] {
+        assert_eq!(account["balance"]["cents"], 6300);
+    }
+    let before = logins(&sim);
+    home.json(&sim, args).await;
+    assert_eq!(logins(&sim), before);
+}
+
+#[tokio::test]
+async fn the_session_can_stay_in_memory() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let off = |args: &[&str]| {
+        let mut command = home.anonymous(&sim);
+        command.env("GEG_GASTRO_SESSION_FILE", "off").args(args);
+        command
+    };
+    for _ in 0..2 {
+        let mut command = off(&["-o", "json", "account"]);
+        command
+            .env("GEG_GASTRO_USERNAME", USERNAME)
+            .env("GEG_GASTRO_PASSWORD", PASSWORD);
+        assert!(run(command).await.status.success());
+    }
+    assert_eq!(logins(&sim), 2);
+    assert!(!home.path().join("state").exists());
+    let output = run(off(&["-o", "json", "config", "show"])).await;
+    let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(shown["session_file"], Value::Null);
+    let output = run(off(&["-o", "text", "config", "show"])).await;
+    assert!(stdout(&output).contains("session_file     (off)"));
+    let output = run(off(&["-o", "text", "logout"])).await;
+    assert_eq!(stdout(&output), "no stored session to remove\n");
+}
+
+#[tokio::test]
+async fn reports_a_session_it_cannot_remove() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let mut command = home.anonymous(&sim);
+    // A directory cannot be removed as a file.
+    command
+        .env("GEG_GASTRO_SESSION_FILE", home.path())
+        .args(["-o", "json", "logout"]);
+    let error = failed(&run(command).await);
+    let message = error["error"].as_str().unwrap();
+    assert!(
+        message.starts_with("cannot remove the session "),
+        "{message}"
+    );
 }

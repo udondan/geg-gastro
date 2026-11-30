@@ -66,12 +66,25 @@ It asks for the username and the password, logs in with them and only then
 stores the password in the keychain of the system (macOS Keychain, Windows
 Credential Manager, Secret Service on Linux) and the username in the
 configuration file. `geg-gastro login --check` checks the login in effect,
-and `geg-gastro logout` removes the password from the keychain.
+and `geg-gastro logout` removes the stored session and the password from the
+keychain.
 
 Without a keychain, as in Docker or CI, set `GEG_GASTRO_USERNAME` and
 `GEG_GASTRO_PASSWORD` instead; they take precedence over the keychain.
 Without a login, `geg-gastro` sends nothing and answers
 `credentials_missing`.
+
+### Session
+
+`geg-gastro` keeps the session of the portal in
+`~/.local/state/geg-gastro/session.json` (`$XDG_STATE_HOME` if set,
+`%LOCALAPPDATA%` on Windows), so that the next run does not log in again.
+The file holds the session cookies, for one username and portal address. Only
+the owner can read it (mode 0600, the directory 0700); treat it like a
+password. When the session has ended, `geg-gastro` logs in once more and
+stores the new one. A missing or unreadable file only costs a login.
+`GEG_GASTRO_SESSION_FILE` takes another file, or `off` to keep the session in
+memory only. `geg-gastro logout` removes the file.
 
 Shell completion, loaded when the shell starts (bash shown; `zsh`, `fish`,
 `elvish` and `powershell` work the same way):
@@ -118,7 +131,7 @@ Bookings from 2026-11-24 to 2026-11-30
 | Command | Does |
 | --- | --- |
 | `login [--username U] [--check]` | Stores the login in the keychain, after checking it |
-| `logout` | Removes the password from the keychain |
+| `logout` | Removes the stored session and the password from the keychain |
 | `account` | The balance and the children |
 | `menu [--week W] [--date D] [--child C]` | The menu of a week, with what is ordered and the deadlines |
 | `orders [--from D] [--to D] [--child C]` | The ordered meals, by default from today for 30 days |
@@ -260,8 +273,13 @@ The image runs `geg-gastro`; without a command it starts the MCP server on
 stdio. It has no keychain, so the login comes from the environment:
 
 ```sh
-docker run --rm -i -e GEG_GASTRO_USERNAME -e GEG_GASTRO_PASSWORD udondan/geg-gastro
+docker run --rm -i -e GEG_GASTRO_USERNAME -e GEG_GASTRO_PASSWORD \
+  -v geg-gastro-state:/home/geg-gastro/.local/state/geg-gastro udondan/geg-gastro
 ```
+
+The volume keeps the [session](#session) between containers, so that not
+every container logs in again; without it, each one does. The image runs as
+UID 10001, which owns the directory of the volume.
 
 The image is listed in the
 [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.udondan/geg-gastro)
@@ -293,6 +311,7 @@ in the file.
 | `GEG_GASTRO_PASSWORD` | The password, instead of the keychain |
 | `GEG_GASTRO_BASE_URL` | Overrides `base_url` |
 | `GEG_GASTRO_CONFIG` | Another configuration file |
+| `GEG_GASTRO_SESSION_FILE` | Another file for the [session](#session), or `off` |
 | `GEG_GASTRO_OUTPUT` | The output format, like `-o` |
 | `GEG_GASTRO_LOG`, `GEG_GASTRO_LOG_FILE` | Log level, like `debug`, and a log file |
 | `GEG_GASTRO_MCP_TOKEN` | The bearer token of `mcp --http` |

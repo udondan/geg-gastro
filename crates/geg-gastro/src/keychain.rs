@@ -3,7 +3,8 @@
 //! asks for it, checks it and stores it, `geg-gastro logout` removes it.
 //!
 //! Without the feature `keychain`, as in the container, the login comes from
-//! `GEG_GASTRO_USERNAME` and `GEG_GASTRO_PASSWORD` only. The tests do not
+//! `GEG_GASTRO_USERNAME` and `GEG_GASTRO_PASSWORD` only, and `logout` only
+//! removes the stored session. The tests do not
 //! touch the keychain of the machine, so coverage leaves this file out.
 
 use std::io::Write;
@@ -81,7 +82,10 @@ pub(crate) async fn login(
         password: Some(password.clone()),
         ..config
     };
-    GegGastro::new(check, no_keychain())?.login().await?;
+    GegGastro::new(check, no_keychain())?
+        .with_session_file(crate::session_file())
+        .login()
+        .await?;
     entry(&username)?
         .set_password(&password)
         .map_err(|error| failed(&error))?;
@@ -111,32 +115,23 @@ pub(crate) async fn login(
     Err(without())
 }
 
-/// Removes the password of the configured username from the keychain.
+/// Removes the password of the configured username from the keychain, and
+/// returns that username. `None` without one.
 #[cfg(feature = "keychain")]
-pub(crate) fn logout(config: &Config, format: Format, out: &mut impl Write) -> anyhow::Result<()> {
-    let username = config
-        .username
-        .clone()
-        .ok_or(geg_gastro_core::Error::CredentialsMissing)?;
-    match entry(&username)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {}
-        Err(error) => return Err(failed(&error).into()),
-    }
-    let done = Done {
-        message: format!("removed the password of {username} from the keychain"),
-        username: Some(username),
-        file: None,
+pub(crate) fn logout(config: &Config) -> anyhow::Result<Option<String>> {
+    let Some(username) = config.username.clone() else {
+        return Ok(None);
     };
-    output::show(&done, format, out, Done::text)
+    match entry(&username)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(Some(username)),
+        Err(error) => Err(failed(&error).into()),
+    }
 }
 
+/// Without a keychain, there is no password to remove.
 #[cfg(not(feature = "keychain"))]
-pub(crate) fn logout(
-    _config: &Config,
-    _format: Format,
-    _out: &mut impl Write,
-) -> anyhow::Result<()> {
-    Err(without())
+pub(crate) fn logout(_config: &Config) -> anyhow::Result<Option<String>> {
+    Ok(None)
 }
 
 #[cfg(not(feature = "keychain"))]

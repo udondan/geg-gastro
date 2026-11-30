@@ -21,6 +21,8 @@ struct Shown {
     password: Option<&'static str>,
     base_url: String,
     timeout_seconds: u64,
+    /// The file of the session, `None` if it is off.
+    session_file: Option<String>,
 }
 
 pub(crate) fn path() -> anyhow::Result<PathBuf> {
@@ -49,6 +51,7 @@ pub(crate) fn run(
                 password,
                 base_url: config.base_url.clone(),
                 timeout_seconds: config.timeout.as_secs(),
+                session_file: crate::session_file().map(|path| path.display().to_string()),
             };
             output::show(&shown, format, out, show)
         }
@@ -93,6 +96,13 @@ fn show(shown: &Shown, out: &mut impl Write) -> anyhow::Result<()> {
         ),
         ("base_url", shown.base_url.clone()),
         ("timeout_seconds", shown.timeout_seconds.to_string()),
+        (
+            "session_file",
+            shown
+                .session_file
+                .clone()
+                .unwrap_or_else(|| "(off)".to_owned()),
+        ),
     ];
     for (key, value) in rows {
         writeln!(out, "{key:<16} {value}")?;

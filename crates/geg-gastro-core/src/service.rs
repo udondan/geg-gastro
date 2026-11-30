@@ -68,6 +68,15 @@ impl GegGastro {
         })
     }
 
+    /// Starts with the session stored in `file`, if it is of the same
+    /// account, and stores the session there, so that the next process need
+    /// not log in. `None` keeps the session in memory. See [`crate::session`].
+    #[must_use]
+    pub fn with_session_file(mut self, file: Option<std::path::PathBuf>) -> Self {
+        self.client = self.client.with_session_file(file);
+        self
+    }
+
     /// The local time of the portal.
     pub fn now(&self) -> DateTime {
         time_zone().to_datetime(self.now.unwrap_or_else(Timestamp::now))

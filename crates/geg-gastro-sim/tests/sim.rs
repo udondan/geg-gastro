@@ -117,6 +117,23 @@ async fn logs_out() {
 }
 
 #[tokio::test]
+async fn renews_the_session() {
+    let sim = Sim::start().await.unwrap();
+    let cookies = log_in(&sim).await;
+    sim.inject(Injection::RenewSession {
+        path: "/kunden/abo/".to_owned(),
+    });
+    let reply = get(&sim, "/kunden/abo/", &cookies).await;
+    assert_eq!(reply.status, 200);
+    let renewed = reply.cookie();
+    assert!(renewed.starts_with("sessionid="), "{renewed}");
+    assert!(!cookies.contains(&renewed));
+    // The old session has ended, the new one works.
+    assert_eq!(get(&sim, "/kunden/abo/", &cookies).await.status, 302);
+    assert_eq!(get(&sim, "/kunden/abo/", &renewed).await.status, 200);
+}
+
+#[tokio::test]
 async fn knows_its_pages() {
     let sim = Sim::start().await.unwrap();
     let cookies = log_in(&sim).await;

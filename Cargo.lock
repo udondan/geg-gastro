@@ -1051,6 +1051,7 @@ dependencies = [
 name = "geg-gastro-core"
 version = "1.0.0"
 dependencies = [
+ "cookie_store",
  "directories",
  "geg-gastro-sim",
  "jiff",
