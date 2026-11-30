@@ -21,13 +21,16 @@ which then receives the login.
 The session of the portal is kept in a file, by default `session.json` in the
 state directory, so that the next run does not log in again. It holds the
 session cookies for one username and portal address, which can order and
-cancel meals while the session lasts. The file is only readable by its owner
-(mode `0600`, the directory `0700`), and the cookies are never logged.
+cancel meals while the session lasts. On Unix the file is only readable by
+its owner (mode `0600`, the directory `0700`). On Windows it gets the
+permissions inherited from its directory, so keep a custom session file in a
+directory only you can read. The cookies are never logged.
 `GEG_GASTRO_SESSION_FILE` names another file, or `off` keeps the session in
 memory only. `geg-gastro logout` removes the file.
 
 The diagnostic log (`-v`, `GEG_GASTRO_LOG`) goes to stderr and, with
-`GEG_GASTRO_LOG_FILE`, to a file only its owner can read (mode `0600`). It
+`GEG_GASTRO_LOG_FILE`, to a file. On Unix only its owner can read it (mode
+`0600`); on Windows it gets the permissions inherited from its directory. It
 never contains the password, the cookies or the CSRF token.
 
 Ordering and cancelling meals costs money. The CLI asks before it does
