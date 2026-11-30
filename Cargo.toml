@@ -14,7 +14,7 @@ authors = ["Daniel Schroeder"]
 # geg-gastro binary declares its own dependencies with exact versions.
 # Cargo.lock pins every build.
 [workspace.dependencies]
-geg-gastro-core = { path = "crates/geg-gastro-core", version = "1.0.0" }
+geg-gastro-core = { path = "crates/geg-gastro-core", version = "1.1.0" }
 
 # Dependencies of the tests only, under a key other than the crate name.
 # Release Please releases every crate that depends on a released crate, and it
