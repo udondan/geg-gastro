@@ -1023,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "geg-gastro"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "geg-gastro-core"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "directories",
  "geg-gastro-sim",
@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "geg-gastro-sim"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "form_urlencoded",
