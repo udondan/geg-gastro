@@ -1,0 +1,82 @@
+---
+name: Live
+
+# The live tests against the real GEG Gastro portal, with the login of the
+# environment `live`. Every night they read every page; every week, or on
+# demand, they order a meal on a free day and cancel it again.
+#
+# The repository is public, and so are these logs: scripts/live.sh prints only
+# ok or failed for each step, never data of the account.
+#
+# The boarding-gate job queues the runs of this workflow, so that two runs
+# never order at the same time.
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # read
+    - cron: "41 9 * * 2" # order
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: read reads every page; order orders a meal and cancels it
+        type: choice
+        options:
+          - read
+          - order
+        default: read
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  boarding-gate:
+    name: Queue
+    if: github.repository == 'udondan/geg-gastro' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write # lock refs under refs/boarding-gate/
+      pull-requests: read # labels for label-weights
+      statuses: write # queue position as commit status
+    uses: udondan/boarding-gate/.github/workflows/boarding-gate.yml@v1
+    with:
+      require-up-to-date: false
+    secrets:
+      update-token: ${{ secrets.OVERRIDE_TOKEN }}
+
+  live:
+    name: Live tests
+    needs: boarding-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: live
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+
+      - name: Rust dependency cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+
+      - name: Build
+        run: cargo build --release -p geg-gastro
+
+      - name: Live tests
+        env:
+          GEG_GASTRO_USERNAME: ${{ secrets.GEG_GASTRO_USERNAME }}
+          GEG_GASTRO_PASSWORD: ${{ secrets.GEG_GASTRO_PASSWORD }}
+          GEG_GASTRO_BIN: target/release/geg-gastro
+          # The weekly schedule orders, the nightly one reads.
+          MODE: ${{ inputs.mode || (github.event.schedule == '41 9 * * 2' && 'order') || 'read' }}
+        run: bash scripts/live.sh "$MODE"
