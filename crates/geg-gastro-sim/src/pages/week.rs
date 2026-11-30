@@ -175,12 +175,13 @@ fn buttons(page: &mut String, slot: &Slot<'_>, now: DateTime, orders: &Orders) {
         page,
         "<td class=\"order-button-cell day-usual\" id=\"mo-{id}-{menu}\">\
 <form id=\"mof-{id}-{menu}\" class=\"order-form\" data-order-status=\"{quantity}\" data-can-reorder=\"{reorder}\" data-order-timelimit-expired=\"{expired}\">\
-<input type=\"hidden\" name=\"order\" value=\"{id}-{menu}-{quantity}\">\
+<input type=\"hidden\" name=\"order\" value=\"{id}-{menu}-{flag}\">\
 <input type=\"hidden\" name=\"current-quantity\" value=\"{quantity}\">\
 <button type=\"button\" class=\"btn btn-minus{minus_disabled}\" data-method=\"minus\" data-toggle=\"tooltip\" data-original-title=\"Abbestellbar bis: {cancel}\">&minus;</button>\
 <button type=\"button\" class=\"btn btn-plus{plus_disabled}\" data-method=\"plus\" data-toggle=\"tooltip\" data-original-title=\"{tip}\">+</button>\
 </form></td>",
         id = child.id,
+        flag = 1 - quantity,
         reorder = u8::from(!expired),
         expired = u8::from(expired),
         cancel = cancel_until(day).strftime("%d.%m.%y %H:%M"),

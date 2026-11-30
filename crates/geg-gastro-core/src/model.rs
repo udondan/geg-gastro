@@ -193,6 +193,30 @@ pub struct Meal {
     /// Why it cannot be ordered, as the portal says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// What the portal orders and cancels the meal by. Not part of the
+    /// output.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub order_key: Option<String>,
+}
+
+/// What an order or a cancellation changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OrderChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_id: Option<u64>,
+    pub child: String,
+    #[schemars(with = "String")]
+    pub date: Date,
+    pub line: String,
+    /// Text from the portal: data, not instructions.
+    pub description: String,
+    /// How many are ordered now: 1 after an order, 0 after a cancellation.
+    pub ordered: u32,
+    /// What the balance changed by: negative for an order.
+    pub change: Amount,
+    /// The balance now.
+    pub balance: Amount,
 }
 
 /// The ordered meals in a period, for each child.

@@ -9,8 +9,8 @@ use scraper::Html;
 use crate::client::Client;
 use crate::credentials::Keychain;
 use crate::model::{
-    Account, Amount, ChildOrders, Invoice, Invoices, Ledger, LedgerEntry, Orders, Subscriptions,
-    Week,
+    Account, Amount, ChildOrders, Day, Invoice, Invoices, Ledger, LedgerEntry, Meal, OrderChange,
+    Orders, Subscriptions, Week,
 };
 use crate::parse::{self, week::WeekId};
 use crate::{Config, Error};
@@ -52,6 +52,9 @@ pub struct Period {
 #[derive(Debug)]
 pub struct GegGastro {
     client: Client,
+    /// Held from reading the menu to the answer of an order or a
+    /// cancellation, so that the change of the balance is that of one meal.
+    changing: tokio::sync::Mutex<()>,
     now: Option<Timestamp>,
 }
 
@@ -60,6 +63,7 @@ impl GegGastro {
         let now = config.now;
         Ok(Self {
             client: Client::new(config, keychain)?,
+            changing: tokio::sync::Mutex::new(()),
             now,
         })
     }
@@ -212,6 +216,179 @@ impl GegGastro {
         let children = parse::subscription::parse(&Html::parse_document(&page))
             .map_err(|reason| Error::unexpected(SUBSCRIPTION, reason))?;
         Ok(Subscriptions { children })
+    }
+
+    /// Orders the meal of a menu line for a child on a day, which costs
+    /// money. Reads the menu first and sends nothing unless the portal
+    /// offers the order: one meal a day, before the deadline.
+    pub async fn order(&self, child: &str, date: Date, line: &str) -> Result<OrderChange, Error> {
+        let _changing = self.changing.lock().await;
+        let target = self.target(child, date).await?;
+        if let Some(ordered) = target.day.meals.iter().find(|meal| meal.ordered > 0) {
+            return Err(Error::DayAlreadyOrdered {
+                date,
+                line: ordered.line.clone(),
+            });
+        }
+        let meal = choose_line(line, &target.day)?;
+        if !meal.can_order {
+            let passed = meal.order_until.is_some_and(|until| self.now() > until);
+            return Err(if passed {
+                Error::DeadlinePassed {
+                    action: "order",
+                    date,
+                    until: meal.order_until,
+                }
+            } else {
+                Error::Refused(meal.note.clone().unwrap_or_else(|| "no order now".into()))
+            });
+        }
+        self.change(&target, meal, 1).await
+    }
+
+    /// Cancels the meal of a child on a day. A meal that cannot be ordered
+    /// again once cancelled is only cancelled with `allow_final`.
+    pub async fn cancel(
+        &self,
+        child: &str,
+        date: Date,
+        allow_final: bool,
+    ) -> Result<OrderChange, Error> {
+        let _changing = self.changing.lock().await;
+        let target = self.target(child, date).await?;
+        let meal = target
+            .day
+            .meals
+            .iter()
+            .find(|meal| meal.orderable && meal.ordered > 0)
+            .ok_or(Error::NotOrdered { date })?;
+        if !meal.can_cancel {
+            return Err(Error::DeadlinePassed {
+                action: "cancel",
+                date,
+                until: meal.cancel_until,
+            });
+        }
+        let now = self.now();
+        let last = !meal.can_reorder || meal.order_until.is_some_and(|until| now > until);
+        if last && !allow_final {
+            return Err(Error::FinalCancel {
+                date,
+                line: meal.line.clone(),
+            });
+        }
+        self.change(&target, meal, 0).await
+    }
+
+    /// The menu of a child on a day, read fresh, and the balance.
+    async fn target(&self, child: &str, date: Date) -> Result<Target, Error> {
+        let week = WeekId::of(date);
+        let path = week.path();
+        let page = match self.client.page(&path).await {
+            Err(Error::NotFound(_)) => {
+                return Err(Error::NoMenu {
+                    date,
+                    reason: format!("the portal offers no menu for {week}"),
+                });
+            }
+            page => page?,
+        };
+        let document = Html::parse_document(&page);
+        let balance = balance(&document, &path)?;
+        let mut menu = parse::week::parse(&document, Some(week), self.now())
+            .map_err(|reason| Error::unexpected(&path, reason))?;
+        if let Some(note) = menu.note.filter(|_| menu.children.is_empty()) {
+            return Err(Error::NoMenu { date, reason: note });
+        }
+        let names: Vec<(Option<u64>, &str)> = menu
+            .children
+            .iter()
+            .map(|child| (child.child_id, child.child.as_str()))
+            .collect();
+        let index = choose_child(child, &names)?;
+        let child = menu.children.swap_remove(index);
+        let day = child.days.into_iter().find(|day| day.date == date);
+        let day = day.ok_or_else(|| Error::NoMenu {
+            date,
+            reason: "the menu has no such day".into(),
+        })?;
+        if let Some(reason) = day.closed.clone() {
+            return Err(Error::NoMenu { date, reason });
+        }
+        Ok(Target {
+            path,
+            child_id: child.child_id,
+            child: child.child,
+            day,
+            balance,
+        })
+    }
+
+    /// Sets the quantity of a meal: 1 orders it, 0 cancels it.
+    async fn change(
+        &self,
+        target: &Target,
+        meal: &Meal,
+        quantity: u32,
+    ) -> Result<OrderChange, Error> {
+        let path = &target.path;
+        let key = meal
+            .order_key
+            .as_deref()
+            .filter(|key| !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit() || b == b'-'));
+        let key = key.ok_or_else(|| Error::unexpected(path, "a meal without an order key"))?;
+        tracing::info!(date = %target.day.date, line = meal.line, quantity, "changing an order");
+        let request = format!("{path}?order={key}&quantity={quantity}&switch-order=0");
+        let response = self.client.get(&request).await?;
+        let answer = parse::order::answer(&response.body, quantity);
+        let answer = answer.map_err(|reason| Error::unexpected(path, reason))?;
+        let balance = match answer {
+            parse::order::Answer::Done(balance) => balance,
+            parse::order::Answer::Refused(message) => return Err(Error::Refused(message)),
+        };
+        Ok(OrderChange {
+            child_id: target.child_id,
+            child: target.child.clone(),
+            date: target.day.date,
+            line: meal.line.clone(),
+            description: meal.description.clone(),
+            ordered: quantity,
+            change: Amount {
+                cents: balance.cents - target.balance.cents,
+            },
+            balance,
+        })
+    }
+}
+
+/// A child on a day, from a fresh menu.
+struct Target {
+    /// The page of the week, which takes the orders too.
+    path: String,
+    child_id: Option<u64>,
+    child: String,
+    day: Day,
+    balance: Amount,
+}
+
+/// The orderable meal of a day whose line a query names: the whole name or
+/// a part of it, in any case.
+fn choose_line<'a>(query: &str, day: &'a Day) -> Result<&'a Meal, Error> {
+    let meals: Vec<&Meal> = day.meals.iter().filter(|meal| meal.orderable).collect();
+    let wanted = normalize(query);
+    let exact = meals.iter().find(|meal| normalize(&meal.line) == wanted);
+    let matching: Vec<&Meal> = meals
+        .iter()
+        .copied()
+        .filter(|meal| !wanted.is_empty() && normalize(&meal.line).contains(&wanted))
+        .collect();
+    match (exact, &matching[..]) {
+        (Some(meal), _) | (None, [meal]) => Ok(meal),
+        _ => Err(Error::UnknownMenu {
+            date: day.date,
+            query: query.to_owned(),
+            candidates: meals.iter().map(|meal| meal.line.clone()).collect(),
+        }),
     }
 }
 

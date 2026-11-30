@@ -104,7 +104,7 @@ impl Client {
         if !response.login {
             return Ok(response.response);
         }
-        tracing::debug!(path, "the session ended");
+        tracing::debug!(path = shown(path), "the session ended");
         self.login_again(session).await?;
         let response = self.fetch(path).await?;
         if response.login {
@@ -192,7 +192,7 @@ impl Client {
         let response = request.send().await.map_err(|e| Error::from_reqwest(&e))?;
         let status = response.status();
         let landed = response.url().path().to_owned();
-        tracing::debug!(path, %status, landed, "response");
+        tracing::debug!(path = shown(path), %status, landed, "response");
         if status == StatusCode::NOT_FOUND {
             return Err(Error::NotFound(path.to_owned()));
         }
@@ -223,6 +223,12 @@ impl Client {
     }
 }
 
+/// `path` without its query, for the log: the query of an order holds the
+/// numbers of the child and the meal.
+fn shown(path: &str) -> &str {
+    path.split_once('?').map_or(path, |(path, _)| path)
+}
+
 /// A response, and whether it asks for a login.
 struct Fetched {
     response: Response,
@@ -238,6 +244,15 @@ mod tests {
     fn client() -> Client {
         let config = Config::new(Settings::default(), &|_| None).unwrap();
         Client::new(config, no_keychain()).unwrap()
+    }
+
+    #[test]
+    fn logs_paths_without_queries() {
+        assert_eq!(
+            shown("/kunden/essen/2026/49/?order=1-2-1"),
+            "/kunden/essen/2026/49/"
+        );
+        assert_eq!(shown("/kunden/abo/"), "/kunden/abo/");
     }
 
     #[test]

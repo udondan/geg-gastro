@@ -1,6 +1,7 @@
 //! `geg-gastro`: CLI and MCP server for school meal orders on GEG Gastro.
 
 mod completion;
+mod confirm;
 mod keychain;
 mod logging;
 mod mcp;
@@ -112,15 +113,52 @@ enum Command {
     Invoices(InvoicesCommand),
     /// The standing orders of the children (read only).
     Subscription,
+    /// Order a meal, which costs money.
+    ///
+    /// Reads the menu first and sends nothing unless the portal offers the
+    /// order: one meal a child a day, before the deadline. Asks before
+    /// ordering; without a terminal, `--yes` is needed.
+    Order {
+        /// The day, like 2026-12-01.
+        #[arg(value_parser = date)]
+        date: Date,
+        /// The menu line, like Veggie: its name or a part of it.
+        line: String,
+        /// The child: its number or a part of its name.
+        #[arg(long)]
+        child: String,
+        /// Order without asking.
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// Cancel the meal of a child on a day, which refunds it.
+    ///
+    /// Asks before cancelling; without a terminal, `--yes` is needed. A meal
+    /// that cannot be ordered again once cancelled, because the deadline to
+    /// order has passed, is only cancelled with `--final`.
+    Cancel {
+        /// The day, like 2026-12-01.
+        #[arg(value_parser = date)]
+        date: Date,
+        /// The child: its number or a part of its name.
+        #[arg(long)]
+        child: String,
+        /// Cancel without asking.
+        #[arg(short, long)]
+        yes: bool,
+        /// Cancel even if the meal cannot be ordered again.
+        #[arg(long = "final")]
+        allow_final: bool,
+    },
     /// Show and change the configuration file.
     #[command(subcommand)]
     Config(ConfigCommand),
     /// Serve the tools as an MCP server, on stdin and stdout.
     ///
-    /// The tools are `geg_account`, `geg_menu`, `geg_orders`, `geg_ledger`,
-    /// `geg_invoices` and `geg_subscription`; they only read. Without a
-    /// login, the server starts and every tool returns
-    /// `credentials_missing`.
+    /// The tools `geg_account`, `geg_menu`, `geg_orders`, `geg_ledger`,
+    /// `geg_invoices` and `geg_subscription` read; `geg_order` and
+    /// `geg_cancel` order and cancel meals. Without a login, the server
+    /// starts and every tool returns `credentials_missing`.
     Mcp {
         /// Serve streamable HTTP at `/mcp` on this address instead, by
         /// default 127.0.0.1:8080. Needs a bearer token of at least 16
@@ -297,6 +335,32 @@ async fn run(command: Command, format: Format) -> anyhow::Result<()> {
         Command::Subscription => {
             let result = service()?.subscription().await?;
             output::show(&result, format, out, text::subscription)
+        }
+        Command::Order {
+            date,
+            line,
+            child,
+            yes,
+        } => {
+            if !yes {
+                confirm::ask(&format!(
+                    "Order {line} for {child} on {date}, which costs money?"
+                ))?;
+            }
+            let result = service()?.order(&child, date, &line).await?;
+            output::show(&result, format, out, text::change)
+        }
+        Command::Cancel {
+            date,
+            child,
+            yes,
+            allow_final,
+        } => {
+            if !yes {
+                confirm::ask(&format!("Cancel the meal of {child} on {date}?"))?;
+            }
+            let result = service()?.cancel(&child, date, allow_final).await?;
+            output::show(&result, format, out, text::change)
         }
         Command::Config(command) => settings::run(command, &config()?, format, out),
         Command::Completion { shell } => Ok(completion::script(shell, out)?),

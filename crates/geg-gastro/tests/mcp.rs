@@ -98,8 +98,9 @@ async fn failure(client: &Client, tool: &'static str, arguments: Value) -> Value
     value
 }
 
-/// Every tool, with arguments that work.
-fn tools() -> [(&'static str, Value); 6] {
+/// Every tool, with arguments that work, in this order: the order, then
+/// its cancellation.
+fn tools() -> [(&'static str, Value); 8] {
     [
         ("geg_account", json!({})),
         ("geg_menu", json!({ "week": "2026-W50", "child": "Mia" })),
@@ -113,8 +114,19 @@ fn tools() -> [(&'static str, Value); 6] {
         ),
         ("geg_invoices", json!({})),
         ("geg_subscription", json!({})),
+        (
+            "geg_order",
+            json!({ "child": "Max", "date": "2026-12-02", "line": "Veggie" }),
+        ),
+        (
+            "geg_cancel",
+            json!({ "child": "Max", "date": "2026-12-02" }),
+        ),
     ]
 }
+
+/// The tools that change the balance.
+const CHANGING: [&str; 2] = ["geg_cancel", "geg_order"];
 
 #[tokio::test(flavor = "multi_thread")]
 async fn lists_tools_within_the_budget() {
@@ -134,16 +146,21 @@ async fn lists_tools_within_the_budget() {
         names,
         [
             "geg_account",
+            "geg_cancel",
             "geg_invoices",
             "geg_ledger",
             "geg_menu",
+            "geg_order",
             "geg_orders",
             "geg_subscription"
         ]
     );
     for tool in &tools {
         let annotations = tool.annotations.as_ref().unwrap();
-        assert_eq!(annotations.read_only_hint, Some(true), "{}", tool.name);
+        let changes = CHANGING.contains(&tool.name.as_ref());
+        assert_eq!(annotations.read_only_hint, Some(!changes), "{}", tool.name);
+        assert_eq!(annotations.destructive_hint, Some(changes), "{}", tool.name);
+        assert_eq!(annotations.idempotent_hint, Some(!changes), "{}", tool.name);
         assert_eq!(annotations.open_world_hint, Some(true), "{}", tool.name);
         assert!(tool.output_schema.is_some(), "{}", tool.name);
     }
@@ -210,6 +227,16 @@ async fn refuses_invalid_input_before_any_request() {
         ("geg_menu", json!({ "date": "tomorrow" }), "2026-12-01"),
         ("geg_orders", json!({ "from": "1.12.2026" }), "2026-12-01"),
         ("geg_ledger", json!({ "to": "today" }), "2026-12-01"),
+        (
+            "geg_order",
+            json!({ "child": "Max", "date": "Mittwoch", "line": "Veggie" }),
+            "2026-12-01",
+        ),
+        (
+            "geg_cancel",
+            json!({ "child": "Max", "date": "2.12." }),
+            "2026-12-01",
+        ),
     ] {
         let error = failure(&client, tool, arguments).await;
         assert_eq!(error["status"], "invalid_input", "{tool}: {error}");
@@ -240,8 +267,25 @@ async fn reads_the_account() {
             "balance 63.00 EUR, 27 bookings from 2026-11-01 to 2026-11-30",
             "3 invoices",
             "2 children, 2 days of standing orders",
+            "ordered Veggie for Muster, Max on 2026-12-02, balance 59.50 EUR",
+            "cancelled Veggie for Muster, Max on 2026-12-02, balance 63.00 EUR",
         ]
     );
+    let error = failure(
+        &client,
+        "geg_cancel",
+        json!({ "child": "Mia", "date": "2026-11-30" }),
+    )
+    .await;
+    assert_eq!(error["status"], "final_cancel_requires_confirmation");
+    let (summary, change) = success(
+        &client,
+        "geg_cancel",
+        json!({ "child": "Mia", "date": "2026-11-30", "allow_final": true }),
+    )
+    .await;
+    assert!(summary.starts_with("cancelled Salatteller"), "{summary}");
+    assert_eq!(change["change"]["cents"], 420);
     let (_, week) = success(&client, "geg_menu", json!({ "date": "2026-12-02" })).await;
     assert_eq!(week["id"], "2026-W49");
     client.cancel().await.unwrap();
@@ -314,7 +358,7 @@ async fn serves_http_with_a_token() {
     let config = StreamableHttpClientTransportConfig::with_uri(url).auth_header(TOKEN);
     let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 6);
+    assert_eq!(tools.len(), 8);
     let (summary, _) = success(&client, "geg_invoices", json!({})).await;
     assert_eq!(summary, "3 invoices");
     client.cancel().await.unwrap();
