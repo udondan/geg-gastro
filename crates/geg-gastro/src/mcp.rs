@@ -158,52 +158,70 @@ pub(crate) struct Server {
 /// The input of `geg_menu`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct MenuParams {
-    /// The ISO week, like `2026-W50`. Default: the first week the portal
-    /// offers.
+    /// The ISO week, like `2026-W50`. Default: the week of `date`, else the
+    /// first week the portal offers.
     week: Option<String>,
-    /// Only this day, like `2026-12-01`; its week unless `week` is given.
+    /// Only this day, like `2026-12-01` (Europe/Berlin); without `week`, the
+    /// tool reads its week. A day outside `week` leaves the days empty.
     date: Option<String>,
-    /// Only this child: its number or a part of its name.
+    /// Only this child: its number, its full name or a part of the name,
+    /// in any case. A part that fits several children fails with
+    /// `ambiguous_child`, one that fits none with `unknown_child`; both list the
+    /// children.
     child: Option<String>,
 }
 
 /// The input of `geg_orders`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct OrdersParams {
-    /// The first day, like `2026-12-01`. Default today.
+    /// The first day, like `2026-12-01`, included. Default today
+    /// (Europe/Berlin); an earlier day lists past meals.
     from: Option<String>,
-    /// The last day. Default 30 days after `from`.
+    /// The last day, included, at most 366 days after `from`. Default 30
+    /// days after `from`.
     to: Option<String>,
-    /// Only this child: its number or a part of its name.
+    /// Only this child: its number, its full name or a part of the name,
+    /// in any case. A part that fits several children fails with
+    /// `ambiguous_child`, one that fits none with `unknown_child`.
     child: Option<String>,
 }
 
 /// The input of `geg_ledger`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct LedgerParams {
-    /// The first day, like `2026-11-01`. Default 30 days before `to`.
+    /// The first day, like `2026-11-01`, included, at most 366 days before
+    /// `to`. Default 30 days before `to`. A start behind the newest 50 pages
+    /// of bookings fails with `invalid_input`: choose a later one.
     from: Option<String>,
-    /// The last day. Default today.
+    /// The last day, included. Default today (Europe/Berlin).
     to: Option<String>,
 }
 
 /// The input of `geg_order`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct OrderParams {
-    /// The child: its number or a part of its name.
+    /// The child: its number, its full name or a part of the name, in any
+    /// case. A part that fits several children fails with `ambiguous_child`,
+    /// one that fits none with `unknown_child`; both list the children.
     child: String,
-    /// The day, like `2026-12-01`.
+    /// The day, like `2026-12-01` (Europe/Berlin): an open day before the
+    /// order deadline.
     date: String,
-    /// The menu line, like `Veggie`: its name or a part of it.
+    /// The menu line, like `Veggie`: its name or a part of it, in any case,
+    /// among the lines that can be ordered on the day. A part that fits
+    /// several lines or none fails with `unknown_menu`, which lists the lines.
     line: String,
 }
 
 /// The input of `geg_cancel`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct CancelParams {
-    /// The child: its number or a part of its name.
+    /// The child: its number, its full name or a part of the name, in any
+    /// case. A part that fits several children fails with `ambiguous_child`,
+    /// one that fits none with `unknown_child`; both list the children.
     child: String,
-    /// The day, like `2026-12-01`.
+    /// The day, like `2026-12-01` (Europe/Berlin), with an ordered meal;
+    /// without one the tool fails with `not_ordered`.
     date: String,
     /// Cancel also when the meal cannot be ordered again afterwards. Only
     /// after the user agreed to that.
@@ -222,7 +240,7 @@ impl Server {
 
     #[tool(
         title = "Balance and children",
-        description = "Returns the balance of the account and its children (participants), each with number, name, facility, group, birthday and allergies. Use the number or a part of the name as `child` in other tools.",
+        description = "Returns the current balance of the account and its children (participants), each with number, name, facility, group, birthday and allergies. Call it first to learn the children and the balance; the other tools take the number or a part of the name of a child. For how the balance changed, use geg_ledger. Takes no input. An account without children fails with unexpected_page.",
         annotations(
             title = "Balance and children",
             read_only_hint = true,
@@ -248,7 +266,7 @@ impl Server {
 
     #[tool(
         title = "Menu of a week",
-        description = "Returns the menu of one week for each child: every day with its menu lines (description, allergens), whether a line is ordered, whether it can still be ordered or cancelled and until when, and why a day is closed. `weeks` lists the weeks the portal offers; a week without a menu has a `note`.",
+        description = "Returns the menu of one week for each child: every day with its menu lines (description, allergens), whether a line is ordered, whether it can still be ordered or cancelled and until when, and why a day is closed. Use it before geg_order or geg_cancel to see the lines and deadlines of a day; for the ordered meals over a longer period, use geg_orders. `weeks` lists the weeks the portal offers; a week without a menu has a `note`.",
         annotations(
             title = "Menu of a week",
             read_only_hint = true,
@@ -285,7 +303,7 @@ impl Server {
 
     #[tool(
         title = "Ordered meals",
-        description = "Lists the ordered meals of each child in a period, by default from today for 30 days: day, menu line, description and quantity. At most 366 days.",
+        description = "Lists the ordered meals of each child in a period, by default from today for 30 days: day, menu line, description and quantity. Use it to see what is ordered over days or weeks, also in the past; for what can still be ordered or cancelled and the deadlines, use geg_menu, and for what the meals cost, geg_ledger. A period longer than 366 days or ending before it starts fails with invalid_input; split longer periods.",
         annotations(
             title = "Ordered meals",
             read_only_hint = true,
@@ -312,7 +330,7 @@ impl Server {
 
     #[tool(
         title = "Bookings of the balance",
-        description = "Lists the bookings of the balance in a period, by default the last 30 days, newest first: time, amount, kind (meal, payment, other), the text and for a meal its line, day and child. Also returns the balance. At most 366 days.",
+        description = "Lists the bookings of the balance in a period, by default the last 30 days, newest first: time, amount, kind (meal, payment, other), the text and for a meal its line, day and child. Also returns the current balance. Use it to explain the balance: payments, charged and refunded meals. For the balance alone, use geg_account; for the monthly invoices as documents, geg_invoices. A period longer than 366 days or ending before it starts fails with invalid_input; split longer periods.",
         annotations(
             title = "Bookings of the balance",
             read_only_hint = true,
@@ -344,7 +362,7 @@ impl Server {
 
     #[tool(
         title = "Invoices",
-        description = "Lists the invoices, newest first: file name, date and amount. The CLI downloads one with `geg-gastro invoices download <name>`.",
+        description = "Lists the invoices, newest first: file name, date and amount. Use it for the invoice documents of the portal; for the single bookings behind the balance, use geg_ledger. Takes no input. The tool cannot download an invoice: the CLI does that with `geg-gastro invoices download <name>`.",
         annotations(
             title = "Invoices",
             read_only_hint = true,
@@ -366,7 +384,7 @@ impl Server {
 
     #[tool(
         title = "Standing orders",
-        description = "Returns the standing order of each child: the weekdays each menu line is ordered on automatically, and since when. Read only; it is changed on the website.",
+        description = "Returns the standing order of each child: the weekdays each menu line is ordered on automatically, and since when. Use it to tell which meals come from the standing order; for the meals actually ordered on given days, use geg_orders or geg_menu. Takes no input. Read only: the standing order is changed on the website, and a single meal with geg_order or geg_cancel.",
         annotations(
             title = "Standing orders",
             read_only_hint = true,
@@ -397,7 +415,7 @@ impl Server {
 
     #[tool(
         title = "Order a meal",
-        description = "Orders one meal of a menu line for a child on a day, which costs the price of the meal: it is taken from the balance. Ask the user first. A child gets one meal a day; the day must be open and before the order deadline (see geg_menu). Returns the meal, the change of the balance and the new balance.",
+        description = "Orders one meal of a menu line for a child on a day, which costs the price of the meal: it is taken from the balance. Ask the user first, naming the child, the day and the line; check them with geg_menu. A child gets one meal a day, so calling it again does not order twice: it fails with day_already_ordered, and to change the meal use geg_cancel first. A closed day or a day without a menu fails with no_menu, an order after the deadline with deadline_passed, and nothing is sent then. Returns the meal, the change of the balance and the new balance.",
         annotations(
             title = "Order a meal",
             read_only_hint = false,
