@@ -116,10 +116,7 @@ fn tabs(view: ElementRef<'_>) -> (Vec<WeekRef>, Option<WeekId>) {
         let Some(id) = link.value().attr("href").and_then(WeekId::from_path) else {
             continue;
         };
-        if item
-            .value()
-            .has_class("active", scraper::CaseSensitivity::AsciiCaseInsensitive)
-        {
+        if has_class(item, "active") {
             active = Some(id);
         }
         weeks.push(WeekRef {
@@ -198,11 +195,7 @@ fn lines(table: ElementRef<'_>, days: usize) -> Vec<(String, Vec<Cell>)> {
     for row in table.select(&selector("tbody > tr")) {
         let mut column = 0;
         for td in row.select(&cell) {
-            let classes = |name: &str| {
-                td.value()
-                    .has_class(name, scraper::CaseSensitivity::AsciiCaseInsensitive)
-            };
-            if classes("menu-meal") {
+            if has_class(td, "menu-meal") {
                 lines.push((text(td), (0..days).map(|_| Cell::default()).collect()));
                 continue;
             }
@@ -213,32 +206,43 @@ fn lines(table: ElementRef<'_>, days: usize) -> Vec<(String, Vec<Cell>)> {
                 continue;
             };
             column += 1;
-            if classes("menu-cell") {
-                let content = description(&collapse(td.text()));
-                if classes("day-closed") {
-                    target.closed = Some(content);
-                } else {
-                    target.description = content;
-                }
-            } else if classes("menu-allergens") {
-                target.allergens = text(td)
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|a| !a.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-            } else if classes("menu-price") {
-                target.quantity = td
-                    .select(&selector("div.order-quantity"))
-                    .next()
-                    .and_then(|q| text(q).rsplit(' ').next()?.parse().ok())
-                    .unwrap_or(0);
-            } else if classes("order-button-cell") {
-                target.form = td.select(&selector("form")).next().map(form);
-            }
+            fill(target, td);
         }
     }
     lines
+}
+
+fn has_class(element: ElementRef<'_>, name: &str) -> bool {
+    element
+        .value()
+        .has_class(name, scraper::CaseSensitivity::AsciiCaseInsensitive)
+}
+
+/// Takes what the table cell `td` says about a line on a day.
+fn fill(target: &mut Cell, td: ElementRef<'_>) {
+    if has_class(td, "menu-cell") {
+        let content = description(&collapse(td.text()));
+        if has_class(td, "day-closed") {
+            target.closed = Some(content);
+        } else {
+            target.description = content;
+        }
+    } else if has_class(td, "menu-allergens") {
+        target.allergens = text(td)
+            .split(',')
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(str::to_owned)
+            .collect();
+    } else if has_class(td, "menu-price") {
+        target.quantity = td
+            .select(&selector("div.order-quantity"))
+            .next()
+            .and_then(|q| text(q).rsplit(' ').next()?.parse().ok())
+            .unwrap_or(0);
+    } else if has_class(td, "order-button-cell") {
+        target.form = td.select(&selector("form")).next().map(form);
+    }
 }
 
 fn form(form: ElementRef<'_>) -> Form {
@@ -250,12 +254,7 @@ fn form(form: ElementRef<'_>) -> Form {
         form.select(&selector(&format!("button[data-method={method}]")))
             .next()
     };
-    let blocked = |button: Option<ElementRef<'_>>| {
-        button.is_none_or(|b| {
-            b.value()
-                .has_class("disabled", scraper::CaseSensitivity::AsciiCaseInsensitive)
-        })
-    };
+    let blocked = |button: Option<ElementRef<'_>>| button.is_none_or(|b| has_class(b, "disabled"));
     let tooltip = |button: Option<ElementRef<'_>>| {
         button
             .and_then(|b| b.value().attr("data-original-title"))

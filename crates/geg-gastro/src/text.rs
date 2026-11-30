@@ -5,12 +5,29 @@
 
 use std::io::Write;
 
-use geg_gastro_core::model::{
-    Account, ErrorBody, Invoices, Ledger, Meal, Orders, Subscriptions, Week,
-};
+use geg_gastro_core::model::{Account, ErrorBody, Invoices, Ledger, Orders, Subscriptions};
 use jiff::civil::{Date, DateTime};
 
+mod menu;
+
+pub(crate) use menu::menu;
+
 type Result = anyhow::Result<()>;
+
+/// The lines of an output, written at once.
+#[derive(Default)]
+struct Text(String);
+
+impl Text {
+    fn line(&mut self, line: impl std::fmt::Display) {
+        self.0.push_str(&line.to_string());
+        self.0.push('\n');
+    }
+
+    fn write(self, out: &mut impl Write) -> Result {
+        Ok(out.write_all(self.0.as_bytes())?)
+    }
+}
 
 /// `text` without control characters: line breaks and tabs become spaces,
 /// others are left out.
@@ -44,13 +61,14 @@ fn place(facility: Option<&String>, group: Option<&String>) -> String {
 }
 
 pub(crate) fn account(account: &Account, out: &mut impl Write) -> Result {
-    writeln!(out, "Balance: {}", account.balance)?;
+    let mut t = Text::default();
+    t.line(format_args!("Balance: {}", account.balance));
     for child in &account.children {
-        writeln!(out)?;
-        writeln!(out, "{} (number {})", clean(&child.name), child.id)?;
+        t.line("");
+        t.line(format_args!("{} (number {})", clean(&child.name), child.id));
         let place = place(child.facility.as_ref(), child.group.as_ref());
         if let Some(place) = place.strip_prefix(", ") {
-            writeln!(out, "  {place}")?;
+            t.line(format_args!("  {place}"));
         }
         let rows = [
             ("active since", child.active_since.map(|d| d.to_string())),
@@ -60,176 +78,115 @@ pub(crate) fn account(account: &Account, out: &mut impl Write) -> Result {
         ];
         for (label, value) in rows {
             if let Some(value) = value {
-                writeln!(out, "  {label}: {value}")?;
+                t.line(format_args!("  {label}: {value}"));
             }
         }
     }
-    Ok(())
-}
-
-/// What can be done with a meal, like `ordered, cancel until …`.
-fn state(meal: &Meal) -> String {
-    let mut parts = Vec::new();
-    if !meal.orderable {
-        parts.push("comes with the meal".to_owned());
-    }
-    if meal.ordered > 0 {
-        parts.push(match meal.ordered {
-            1 => "ordered".to_owned(),
-            n => format!("ordered {n}"),
-        });
-    }
-    match (meal.can_order, meal.order_until) {
-        (true, Some(until)) => parts.push(format!("order until {}", time(until))),
-        (true, None) => parts.push("can be ordered".to_owned()),
-        (false, _) => {}
-    }
-    if meal.can_cancel {
-        let until = meal
-            .cancel_until
-            .map(|until| format!(" until {}", time(until)))
-            .unwrap_or_default();
-        parts.push(format!("cancel{until}"));
-    }
-    if let Some(note) = &meal.note {
-        parts.push(clean(note));
-    }
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!(" [{}]", parts.join(", "))
-    }
-}
-
-pub(crate) fn menu(week: &Week, out: &mut impl Write) -> Result {
-    writeln!(out, "Week {}, from {}", week.id, day(week.monday))?;
-    if let Some(note) = &week.note {
-        writeln!(out, "{}", clean(note))?;
-    }
-    for child in &week.children {
-        writeln!(out)?;
-        let place = place(child.facility.as_ref(), child.group.as_ref());
-        writeln!(out, "{}{place}", clean(&child.child))?;
-        for date in &child.days {
-            writeln!(out, "  {}", day(date.date))?;
-            if let Some(reason) = &date.closed {
-                writeln!(out, "    closed: {}", clean(reason))?;
-            }
-            for meal in &date.meals {
-                let marker = if meal.ordered > 0 { '*' } else { '-' };
-                writeln!(
-                    out,
-                    "    {marker} {}: {}{}",
-                    clean(&meal.line),
-                    clean(&meal.description),
-                    state(meal)
-                )?;
-            }
-        }
-    }
-    let weeks: Vec<&str> = week.weeks.iter().map(|w| w.id.as_str()).collect();
-    if !weeks.is_empty() {
-        writeln!(out)?;
-        writeln!(out, "Weeks: {}", weeks.join(", "))?;
-    }
-    Ok(())
+    t.write(out)
 }
 
 pub(crate) fn orders(orders: &Orders, out: &mut impl Write) -> Result {
-    writeln!(out, "Orders from {} to {}", orders.from, orders.to)?;
+    let mut t = Text::default();
+    t.line(format_args!("Orders from {} to {}", orders.from, orders.to));
     for child in &orders.children {
-        writeln!(out)?;
-        writeln!(out, "{}", clean(&child.child))?;
+        t.line("");
+        t.line(format_args!("{}", clean(&child.child)));
         if child.orders.is_empty() {
-            writeln!(out, "  none")?;
+            t.line(format_args!("  none"));
         }
         for order in &child.orders {
             let quantity = match order.quantity {
                 1 => String::new(),
                 n => format!(" x{n}"),
             };
-            writeln!(
-                out,
+            t.line(format_args!(
                 "  {}  {}{quantity}: {}",
                 day(order.date),
                 clean(&order.line),
                 clean(&order.description)
-            )?;
+            ));
         }
     }
-    Ok(())
+    t.write(out)
 }
 
 pub(crate) fn ledger(ledger: &Ledger, out: &mut impl Write) -> Result {
-    writeln!(out, "Balance: {}", ledger.balance)?;
-    writeln!(out, "Bookings from {} to {}", ledger.from, ledger.to)?;
+    let mut t = Text::default();
+    t.line(format_args!("Balance: {}", ledger.balance));
+    t.line(format_args!(
+        "Bookings from {} to {}",
+        ledger.from, ledger.to
+    ));
     if ledger.entries.is_empty() {
-        writeln!(out, "  none")?;
+        t.line(format_args!("  none"));
     }
     for entry in &ledger.entries {
-        writeln!(
-            out,
+        t.line(format_args!(
             "  {}  {:>12}  {}",
             time(entry.time),
             entry.amount.to_string(),
             clean(&entry.text)
-        )?;
+        ));
     }
-    Ok(())
+    t.write(out)
 }
 
 pub(crate) fn invoices(invoices: &Invoices, out: &mut impl Write) -> Result {
+    let mut t = Text::default();
     if invoices.invoices.is_empty() {
-        writeln!(out, "No invoices.")?;
+        t.line(format_args!("No invoices."));
     }
     for invoice in &invoices.invoices {
-        writeln!(
-            out,
+        t.line(format_args!(
             "{}  {:>12}  {}",
             invoice.date,
             invoice.amount.to_string(),
             clean(&invoice.name)
-        )?;
+        ));
     }
-    Ok(())
+    t.write(out)
 }
 
 pub(crate) fn subscription(subscriptions: &Subscriptions, out: &mut impl Write) -> Result {
+    let mut t = Text::default();
     for (index, child) in subscriptions.children.iter().enumerate() {
         if index > 0 {
-            writeln!(out)?;
+            t.line("");
         }
         let place = place(child.facility.as_ref(), child.group.as_ref());
         let since = child
             .since
             .map(|since| format!(", since {since}"))
             .unwrap_or_default();
-        writeln!(out, "{}{place}{since}", clean(&child.child))?;
+        t.line(format_args!("{}{place}{since}", clean(&child.child)));
         for line in &child.lines {
             let days = if line.days.is_empty() {
                 "none".to_owned()
             } else {
                 line.days.join(", ")
             };
-            writeln!(out, "  {}: {days}", clean(&line.line))?;
+            t.line(format_args!("  {}: {days}", clean(&line.line)));
         }
     }
-    Ok(())
+    t.write(out)
 }
 
 pub(crate) fn error(body: &ErrorBody, out: &mut impl Write) -> Result {
-    writeln!(out, "Error: {}", clean(&body.error))?;
+    let mut t = Text::default();
+    t.line(format_args!("Error: {}", clean(&body.error)));
     if !body.candidates.is_empty() {
-        writeln!(out, "Candidates:")?;
+        t.line(format_args!("Candidates:"));
     }
     for candidate in &body.candidates {
-        writeln!(out, "  {}", clean(candidate))?;
+        t.line(format_args!("  {}", clean(candidate)));
     }
-    Ok(())
+    t.write(out)
 }
 
 #[cfg(test)]
 mod tests {
+    use geg_gastro_core::model::{Amount, Child, ChildOrders, Order, Week};
+
     use super::*;
     use crate::output::tests::text;
 
@@ -238,40 +195,77 @@ mod tests {
         assert_eq!(clean("a\nb\tc\u{1b}[31md"), "a b c[31md");
     }
 
+    fn date(text: &str) -> Date {
+        text.parse().unwrap()
+    }
+
     #[test]
-    fn describes_meals() {
-        let meal = Meal {
-            line: "Veggie".to_owned(),
-            description: "Suppe".to_owned(),
-            allergens: Vec::new(),
-            orderable: true,
-            ordered: 2,
-            can_order: true,
-            can_cancel: true,
-            order_until: None,
-            cancel_until: None,
-            can_reorder: true,
-            note: Some("Hinweis".to_owned()),
+    fn prints_what_is_missing() {
+        let account = Account {
+            balance: Amount { cents: -150 },
+            children: vec![Child {
+                id: 1,
+                name: "Muster, Max".to_owned(),
+                facility: None,
+                group: None,
+                active_since: None,
+                birthday: None,
+                discount: Some("Bildungspaket".to_owned()),
+                allergies: None,
+            }],
         };
         assert_eq!(
-            state(&meal),
-            " [ordered 2, can be ordered, cancel, Hinweis]"
+            text(|out| super::account(&account, out)),
+            "Balance: -1.50 EUR\n\nMuster, Max (number 1)\n  discount: Bildungspaket\n"
         );
-        let side = Meal {
-            orderable: false,
-            ordered: 0,
-            can_order: false,
-            can_cancel: false,
-            note: None,
-            ..meal
+        let week = Week {
+            id: "2026-W53".to_owned(),
+            monday: date("2026-12-28"),
+            note: Some("Ferien".to_owned()),
+            children: Vec::new(),
+            weeks: Vec::new(),
         };
-        assert_eq!(state(&side), " [comes with the meal]");
         assert_eq!(
-            state(&Meal {
-                orderable: true,
-                ..side
-            }),
-            ""
+            text(|out| menu(&week, out)),
+            "Week 2026-W53, from Mon 2026-12-28\nFerien\n"
+        );
+        assert_eq!(
+            text(|out| invoices(
+                &Invoices {
+                    invoices: Vec::new()
+                },
+                out
+            )),
+            "No invoices.\n"
+        );
+    }
+
+    #[test]
+    fn counts_orders() {
+        let orders = Orders {
+            from: date("2026-12-01"),
+            to: date("2026-12-02"),
+            children: vec![
+                ChildOrders {
+                    child_id: None,
+                    child: "Muster, Max".to_owned(),
+                    orders: vec![Order {
+                        date: date("2026-12-01"),
+                        line: "Veggie".to_owned(),
+                        description: "Suppe".to_owned(),
+                        quantity: 2,
+                    }],
+                },
+                ChildOrders {
+                    child_id: None,
+                    child: "Muster, Mia".to_owned(),
+                    orders: Vec::new(),
+                },
+            ],
+        };
+        assert_eq!(
+            text(|out| super::orders(&orders, out)),
+            "Orders from 2026-12-01 to 2026-12-02\n\nMuster, Max\n  Tue 2026-12-01  Veggie x2: Suppe\n\nMuster, Mia\n  none\n"
         );
     }
 

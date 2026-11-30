@@ -181,6 +181,26 @@ async fn sends_nothing_without_a_login() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn reports_a_broken_configuration_in_every_tool() {
+    let sim = Sim::start().await.unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let command = command(&home, &sim, true).configure(|cmd| {
+        cmd.env("GEG_GASTRO_BASE_URL", "not a url").arg("mcp");
+    });
+    let (transport, _) = TokioChildProcess::builder(command)
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    let client = ().serve(transport).await.unwrap();
+    for (tool, arguments) in tools() {
+        let error = failure(&client, tool, arguments).await;
+        assert_eq!(error["status"], "config_error", "{tool}: {error}");
+    }
+    client.cancel().await.unwrap();
+    assert_eq!(sim.requests(), []);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn refuses_invalid_input_before_any_request() {
     let sim = Sim::start().await.unwrap();
     let home = tempfile::tempdir().unwrap();

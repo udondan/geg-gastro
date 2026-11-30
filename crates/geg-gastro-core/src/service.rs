@@ -95,7 +95,8 @@ impl GegGastro {
         let page = self.client.page(&path).await?;
         let mut menu = parse::week::parse(&Html::parse_document(&page), week, self.now())
             .map_err(|reason| Error::unexpected(&path, reason))?;
-        if let Some(query) = &query.child {
+        // A week without a menu has no children, only its note: keep that.
+        if let Some(query) = query.child.as_ref().filter(|_| !menu.children.is_empty()) {
             let names: Vec<(Option<u64>, &str)> = menu
                 .children
                 .iter()
@@ -139,6 +140,12 @@ impl GegGastro {
 
     /// The bookings, of the last 30 days unless given, newest first.
     pub async fn ledger(&self, period: &Period) -> Result<Ledger, Error> {
+        self.ledger_within(period, MAX_LEDGER_PAGES).await
+    }
+
+    /// The bookings, reading at most `max_pages` pages. Fails rather than
+    /// returning part of the period.
+    async fn ledger_within(&self, period: &Period, max_pages: u32) -> Result<Ledger, Error> {
         let to = period.to.unwrap_or_else(|| self.today());
         let from = period.from.unwrap_or_else(|| to.saturating_sub(30.days()));
         check_period(from, to)?;
@@ -148,13 +155,16 @@ impl GegGastro {
         loop {
             let older = page.entries.iter().any(|entry| entry.time.date() < from);
             entries.extend(page.entries);
-            match page.next {
-                Some(next) if !older && next > page_number && page_number < MAX_LEDGER_PAGES => {
-                    page_number = next;
-                    page = self.ledger_page(page_number).await?.1;
-                }
-                _ => break,
+            let Some(next) = page.next.filter(|&next| !older && next > page_number) else {
+                break;
+            };
+            if page_number >= max_pages {
+                return Err(Error::InvalidInput(format!(
+                    "the bookings from {from} are older than the newest {max_pages} pages; choose a later start"
+                )));
             }
+            page_number = next;
+            page = self.ledger_page(page_number).await?.1;
         }
         entries.retain(|entry| from <= entry.time.date() && entry.time.date() <= to);
         Ok(Ledger {
@@ -320,16 +330,17 @@ mod tests {
         assert_eq!(choose_child("Max  Muster", &CHILDREN).unwrap(), 0);
         assert_eq!(choose_child("mia", &CHILDREN).unwrap(), 1);
         assert_eq!(choose_child("Maxi Beisp", &CHILDREN).unwrap(), 2);
-        let Err(Error::AmbiguousChild { candidates, .. }) = choose_child("Muster", &CHILDREN)
-        else {
-            panic!("not ambiguous");
-        };
-        assert_eq!(candidates, ["Muster, Max", "Muster, Mia"]);
+        let ambiguous = choose_child("Muster", &CHILDREN).unwrap_err();
+        assert!(matches!(
+            &ambiguous,
+            Error::AmbiguousChild { candidates, .. } if candidates == &["Muster, Max", "Muster, Mia"]
+        ));
         for query in ["33333", "Erika", " "] {
-            let Err(Error::UnknownChild { candidates, .. }) = choose_child(query, &CHILDREN) else {
-                panic!("{query} is known");
-            };
-            assert_eq!(candidates.len(), 3);
+            let unknown = choose_child(query, &CHILDREN).unwrap_err();
+            assert!(matches!(
+                &unknown,
+                Error::UnknownChild { candidates, .. } if candidates.len() == 3
+            ));
         }
     }
 
@@ -346,5 +357,24 @@ mod tests {
             check_period(day, day.checked_add(367.days()).unwrap()),
             Err(Error::InvalidInput(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn limits_the_pages_of_the_ledger() {
+        let sim = geg_gastro_sim::Sim::start().await.unwrap();
+        let config = Config {
+            username: Some(geg_gastro_sim::USERNAME.to_owned()),
+            password: Some(geg_gastro_sim::PASSWORD.to_owned()),
+            base_url: sim.url().to_owned(),
+            timeout: std::time::Duration::from_secs(5),
+            now: Some("2026-11-30T06:00:00Z".parse().unwrap()),
+        };
+        let portal = GegGastro::new(config, crate::no_keychain()).unwrap();
+        let period = Period {
+            from: Some(jiff::civil::date(2026, 1, 1)),
+            to: Some(jiff::civil::date(2026, 11, 20)),
+        };
+        let error = portal.ledger_within(&period, 2).await.unwrap_err();
+        assert!(matches!(error, Error::InvalidInput(_)));
     }
 }

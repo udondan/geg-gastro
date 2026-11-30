@@ -85,8 +85,8 @@ impl Client {
             .timeout(config.timeout)
             // Not even the protocol-level retries reqwest makes by default.
             .retry(reqwest::retry::never())
-            .build()
-            .map_err(|e| Error::from_reqwest(&e))?;
+            .build();
+        let http = http.map_err(|e| Error::from_reqwest(&e))?;
         Ok(Self {
             http,
             base,
@@ -204,11 +204,8 @@ impl Client {
             .get(header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.starts_with("text/html"));
-        let body = response
-            .bytes()
-            .await
-            .map_err(|e| Error::from_reqwest(&e))?
-            .to_vec();
+        let body = response.bytes().await;
+        let body = body.map_err(|e| Error::from_reqwest(&e))?.to_vec();
         let response = Response { body, html };
         let login = response.html
             && (landed.starts_with(LOGIN)
@@ -217,9 +214,8 @@ impl Client {
     }
 
     fn url(&self, path: &str) -> Result<Url, Error> {
-        self.base
-            .join(path)
-            .map_err(|e| Error::InvalidInput(format!("{path}: {e}")))
+        let url = self.base.join(path);
+        url.map_err(|e| Error::InvalidInput(format!("{path}: {e}")))
     }
 
     fn origin(&self) -> String {
@@ -231,4 +227,35 @@ impl Client {
 struct Fetched {
     response: Response,
     login: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Settings;
+    use crate::credentials::no_keychain;
+
+    fn client() -> Client {
+        let config = Config::new(Settings::default(), &|_| None).unwrap();
+        Client::new(config, no_keychain()).unwrap()
+    }
+
+    #[test]
+    fn shows_only_the_address() {
+        let client = client();
+        assert_eq!(
+            format!("{client:?}"),
+            format!("Client {{ base: {:?}, .. }}", client.base.as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn logs_in_again_only_for_the_ended_session() {
+        let client = client();
+        *client.session.lock().await = Some(2);
+        // Another request logged in again meanwhile: nothing to do, and no
+        // request.
+        client.login_again(1).await.unwrap();
+        assert_eq!(*client.session.lock().await, Some(2));
+    }
 }

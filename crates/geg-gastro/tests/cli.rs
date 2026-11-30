@@ -533,3 +533,19 @@ async fn logs_the_requests_to_a_file() {
     assert!(text.contains("/kunden/rechnungen/"), "{text}");
     assert!(!text.contains(PASSWORD), "{text}");
 }
+
+#[tokio::test]
+async fn reports_a_log_file_it_cannot_open() {
+    let sim = Sim::start().await.unwrap();
+    let home = Home::new();
+    let mut command = home.anonymous(&sim);
+    command
+        .env("GEG_GASTRO_LOG_FILE", home.path().join("missing/log.txt"))
+        .args(["-v", "-o", "json", "invoices", "list"]);
+    let error = failed(&run(command).await);
+    assert!(
+        error["error"].as_str().unwrap().contains("log.txt"),
+        "{error}"
+    );
+    assert_eq!(sim.requests(), []);
+}

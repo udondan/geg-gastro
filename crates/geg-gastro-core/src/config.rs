@@ -358,6 +358,11 @@ mod tests {
         );
         settings.set("timeout_seconds", None).unwrap();
         assert_eq!(settings.timeout_seconds, None);
+        settings
+            .set("base_url", Some("http://127.0.0.1:1"))
+            .unwrap();
+        settings.set("base_url", None).unwrap();
+        assert_eq!(settings.base_url, None);
         for (key, value) in [
             ("username", " "),
             ("base_url", "mailto:me@example.org"),

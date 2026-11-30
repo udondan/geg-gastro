@@ -63,11 +63,9 @@ fn child(panel: ElementRef<'_>) -> Result<Subscription, String> {
             let element = input.value();
             child_id = child_id.or_else(|| {
                 element.classes().find_map(|c| {
-                    c.strip_prefix("mealtimecb")?
-                        .split('_')
-                        .next()?
-                        .parse()
-                        .ok()
+                    let rest = c.strip_prefix("mealtimecb")?;
+                    let id = rest.split_once('_').map_or(rest, |(id, _)| id);
+                    id.parse().ok()
                 })
             });
             let day = element

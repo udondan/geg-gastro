@@ -191,15 +191,18 @@ async fn reads_weeks_without_a_menu() {
             "Für diese Woche liegt noch kein Speiseplan vor.",
         ),
     ] {
-        let query = MenuQuery {
-            week: WeekId::parse(id),
-            ..MenuQuery::default()
-        };
-        let week = portal.menu(&query).await.unwrap();
-        assert_eq!(week.id, id);
-        assert_eq!(week.note.as_deref(), Some(note));
-        assert_eq!(week.children, []);
-        assert_eq!(week.weeks.len(), 5);
+        for child in [None, Some("Mia".to_owned())] {
+            let query = MenuQuery {
+                week: WeekId::parse(id),
+                child,
+                ..MenuQuery::default()
+            };
+            let week = portal.menu(&query).await.unwrap();
+            assert_eq!(week.id, id);
+            assert_eq!(week.note.as_deref(), Some(note));
+            assert_eq!(week.children, []);
+            assert_eq!(week.weeks.len(), 5);
+        }
     }
 }
 
