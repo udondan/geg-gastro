@@ -205,6 +205,11 @@ async fn cancels_only_orders() {
 #[tokio::test]
 async fn reports_refusals() {
     let sim = Sim::start().await.unwrap();
+    // An injection for another page stays for that page.
+    sim.inject(Injection::Respond {
+        path: "/kunden/abo/".into(),
+        status: 503,
+    });
     sim.inject(Injection::Refuse {
         message: "Ihr Guthaben reicht \"nicht\" aus.".into(),
     });
@@ -216,4 +221,6 @@ async fn reports_refusals() {
     );
     assert_eq!(sim.balance_cents(), 6300);
     assert_eq!(changes(&sim).len(), 1);
+    let error = portal(&sim).subscription().await.unwrap_err();
+    assert_eq!(error.status(), "unavailable");
 }
