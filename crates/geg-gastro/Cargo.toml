@@ -18,6 +18,7 @@ path = "src/main.rs"
 # The binary pins exact versions, see the workspace manifest.
 [dependencies]
 clap = { version = "=4.6.10", features = ["derive", "env", "wrap_help"] }
+clap_complete = { version = "=4.6.12", features = ["unstable-dynamic"] }
 
 [lints]
 workspace = true
