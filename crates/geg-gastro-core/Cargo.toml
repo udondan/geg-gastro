@@ -12,6 +12,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+# The cookies of the session, saved to a file.
+cookie_store = { version = "0.22.1", default-features = false, features = ["serde_json"] }
 directories = "6.0.0"
 # The bundled time zone database, so the portal's local time works on systems
 # without one, like a minimal container.

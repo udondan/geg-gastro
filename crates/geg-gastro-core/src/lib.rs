@@ -14,6 +14,7 @@ mod error;
 pub mod model;
 pub mod parse;
 pub mod service;
+pub mod session;
 
 pub use config::Config;
 pub use credentials::{Credentials, KEYCHAIN_SERVICE, Keychain, no_keychain};

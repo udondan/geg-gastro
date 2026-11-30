@@ -70,7 +70,9 @@ enum Command {
         #[arg(long, conflicts_with = "username")]
         check: bool,
     },
-    /// Remove the password from the keychain.
+    /// Remove the stored session, and the password from the keychain.
+    ///
+    /// Without a keychain, as in the container, only removes the session.
     Logout,
     /// The balance and the children.
     Account,
@@ -271,9 +273,44 @@ fn config() -> anyhow::Result<Config> {
     Ok(Config::load(&env).map_err(geg_gastro_core::Error::from)?)
 }
 
-/// The client, with the login from the environment or the keychain.
+/// The file of the session, `None` if it is off.
+pub(crate) fn session_file() -> Option<PathBuf> {
+    geg_gastro_core::session::path(&env)
+}
+
+/// The client, with the login from the environment or the keychain, and the
+/// stored session.
 fn service() -> anyhow::Result<GegGastro> {
-    Ok(GegGastro::new(config()?, keychain::keychain())?)
+    Ok(GegGastro::new(config()?, keychain::keychain())?.with_session_file(session_file()))
+}
+
+/// Removes the stored session and the password of the configured username.
+fn logout(format: Format, out: &mut impl io::Write) -> anyhow::Result<()> {
+    let config = config()?;
+    let session = match session_file() {
+        Some(path) => geg_gastro_core::session::remove(&path)
+            .with_context(|| format!("cannot remove the session {}", path.display()))?,
+        None => false,
+    };
+    let username = keychain::logout(&config)?;
+    let done = Done {
+        message: logged_out(username.as_deref(), session),
+        username,
+        file: None,
+    };
+    output::show(&done, format, out, Done::text)
+}
+
+/// What `logout` removed: the password of `username`, the stored `session`.
+fn logged_out(username: Option<&str>, session: bool) -> String {
+    match (username, session) {
+        (Some(username), true) => {
+            format!("removed the password of {username} from the keychain and the stored session")
+        }
+        (Some(username), false) => format!("removed the password of {username} from the keychain"),
+        (None, true) => "removed the stored session".to_owned(),
+        (None, false) => "no stored session to remove".to_owned(),
+    }
 }
 
 async fn run(command: Command, format: Format) -> anyhow::Result<()> {
@@ -287,6 +324,7 @@ async fn run(command: Command, format: Format) -> anyhow::Result<()> {
             let config = config()?;
             let username = config.username.clone().unwrap_or_default();
             GegGastro::new(config, keychain::keychain())?
+                .with_session_file(session_file())
                 .login()
                 .await?;
             let result = Done {
@@ -297,7 +335,7 @@ async fn run(command: Command, format: Format) -> anyhow::Result<()> {
             output::show(&result, format, out, Done::text)
         }
         Command::Login { username, .. } => keychain::login(config()?, username, format, out).await,
-        Command::Logout => keychain::logout(&config()?, format, out),
+        Command::Logout => logout(format, out),
         Command::Account => {
             let result = service()?.account().await?;
             output::show(&result, format, out, text::account)
@@ -404,5 +442,19 @@ mod tests {
         assert!(week("2026-W54").unwrap_err().contains("2026-W50"));
         assert_eq!(date("2026-12-01").unwrap().to_string(), "2026-12-01");
         assert!(date("01.12.2026").is_err());
+    }
+
+    #[test]
+    fn tells_what_logout_removed() {
+        assert_eq!(
+            logged_out(Some("a@example.org"), true),
+            "removed the password of a@example.org from the keychain and the stored session"
+        );
+        assert_eq!(
+            logged_out(Some("a@example.org"), false),
+            "removed the password of a@example.org from the keychain"
+        );
+        assert_eq!(logged_out(None, true), "removed the stored session");
+        assert_eq!(logged_out(None, false), "no stored session to remove");
     }
 }

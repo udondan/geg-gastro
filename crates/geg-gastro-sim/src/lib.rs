@@ -54,6 +54,9 @@ pub enum Injection {
     /// The session ends before the next request of `path`, as if it had
     /// timed out.
     ExpireSession { path: String },
+    /// The next request of `path` gets the page with a new session cookie,
+    /// and the old one ends, as when the portal renews the session.
+    RenewSession { path: String },
     /// The next login fails, as if the password were wrong.
     RejectLogin,
     /// The next request of `path` gets `status` and an empty page.
@@ -353,7 +356,33 @@ impl Portal {
         if malformed.is_some() {
             return self.page("Wartung", "<p>Wartungsarbeiten</p>");
         }
-        self.route(path, &query, script(headers))
+        let response = self.route(path, &query, script(headers));
+        self.renew(path, session.as_deref(), response)
+    }
+
+    /// With [`Injection::RenewSession`] for `path`, ends `old` and sends the
+    /// cookie of a new session with `response`.
+    fn renew(&mut self, path: &str, old: Option<&str>, mut response: Response) -> Response {
+        let renew = self.take(|injection| match injection {
+            Injection::RenewSession { path: at } if at == path => Some(()),
+            _ => None,
+        });
+        if renew.is_some() {
+            self.sessions.retain(|s| Some(s.as_str()) != old);
+            let cookie = HeaderValue::from_str(&self.new_session()).ok();
+            response
+                .headers_mut()
+                .extend(cookie.map(|cookie| (header::SET_COOKIE, cookie)));
+        }
+        response
+    }
+
+    /// Starts a session and returns its cookie.
+    fn new_session(&mut self) -> String {
+        self.counter += 1;
+        let session = format!("session{:032}", self.counter);
+        self.sessions.push(session.clone());
+        format!("sessionid={session}; Path=/; HttpOnly; SameSite=Lax")
     }
 
     fn route(&mut self, path: &str, query: &[(String, String)], script: bool) -> Response {
@@ -463,18 +492,11 @@ impl Portal {
         {
             return self.login_page(headers, field(form, "next").unwrap_or(START), true);
         }
-        self.counter += 1;
-        let session = format!("session{:032}", self.counter);
-        self.sessions.push(session.clone());
+        let cookie = self.new_session();
         let next = field(form, "next")
             .filter(|next| next.starts_with('/'))
             .unwrap_or(START);
-        redirect(
-            next,
-            Some(format!(
-                "sessionid={session}; Path=/; HttpOnly; SameSite=Lax"
-            )),
-        )
+        redirect(next, Some(cookie))
     }
 }
 
