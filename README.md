@@ -1,5 +1,7 @@
 # geg-gastro
 
+![geg-gastro – School meal orders. CLI & MCP.](https://raw.githubusercontent.com/udondan/geg-gastro/main/docs/banner.webp)
+
 [![Release](https://img.shields.io/github/v/release/udondan/geg-gastro?filter=geg-gastro-v*&label=release)](https://github.com/udondan/geg-gastro/releases/latest)
 [![Docker](https://img.shields.io/docker/v/udondan/geg-gastro?sort=semver&label=docker)](https://hub.docker.com/r/udondan/geg-gastro)
 [![udondan/geg-gastro MCP server](https://glama.ai/mcp/servers/udondan/geg-gastro/badges/score.svg)](https://glama.ai/mcp/servers/udondan/geg-gastro)
