@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/udondan/geg-gastro?filter=geg-gastro-v*&label=release)](https://github.com/udondan/geg-gastro/releases/latest)
 [![Docker](https://img.shields.io/docker/v/udondan/geg-gastro?sort=semver&label=docker)](https://hub.docker.com/r/udondan/geg-gastro)
 [![udondan/geg-gastro MCP server](https://glama.ai/mcp/servers/udondan/geg-gastro/badges/score.svg)](https://glama.ai/mcp/servers/udondan/geg-gastro)
-[![CI](https://github.com/udondan/geg-gastro/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/udondan/geg-gastro/actions/workflows/test.yml)
+[![Test](https://github.com/udondan/geg-gastro/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/udondan/geg-gastro/actions/workflows/test.yml)
 [![codecov](https://codecov.io/gh/udondan/geg-gastro/graph/badge.svg)](https://codecov.io/gh/udondan/geg-gastro)
 [![Maintainability](https://qlty.sh/gh/udondan/projects/geg-gastro/maintainability.svg)](https://qlty.sh/gh/udondan/projects/geg-gastro)
 [![License](https://img.shields.io/github/license/udondan/geg-gastro)](https://github.com/udondan/geg-gastro/blob/main/LICENSE)
