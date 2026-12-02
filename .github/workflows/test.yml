@@ -113,6 +113,7 @@ jobs:
             actions:
               - .github/**
               - mise.toml
+              - '**/*.sh'
             tools:
               - crates/geg-gastro/tests/data/mcp-tools.json
               - mise.toml
@@ -258,7 +259,7 @@ jobs:
 
   actions:
     needs: [boarding-gate, changes]
-    # Skipped if no workflow or tool version changed.
+    # Skipped if no workflow, shell script or tool version changed.
     if: ${{ !cancelled() && (needs.changes.result == 'skipped' || (needs.changes.result == 'success' && needs.changes.outputs.actions == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -280,6 +281,9 @@ jobs:
       # Also runs shellcheck over every `run:` block.
       - name: actionlint
         run: actionlint
+
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
 
       - name: zizmor
         run: zizmor .

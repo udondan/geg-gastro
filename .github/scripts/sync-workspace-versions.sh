@@ -5,7 +5,10 @@
 # matches the crate breaks the build.
 set -euo pipefail
 
-for crate in geg-gastro-core; do
+# The library crates that the root [workspace.dependencies] require.
+crates=(geg-gastro-core)
+
+for crate in "${crates[@]}"; do
   version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "crates/$crate/Cargo.toml" | head -n1)
   if [[ -z $version ]]; then
     echo "::error::No version in crates/$crate/Cargo.toml"

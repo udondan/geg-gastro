@@ -31,14 +31,16 @@ if [ "$smells" -gt 0 ]; then
     exit 1
 fi
 
-# Like CI: actionlint (with shellcheck) and zizmor, in the versions of
-# mise.toml, when the commit changes the workflows. zizmor runs
-# offline here; CI also runs its online audits.
-if git diff --cached --name-only | grep -qE '^\.github/|^mise\.toml$'; then
+# Like CI: actionlint (with shellcheck), shellcheck over the shell scripts
+# and zizmor, in the versions of mise.toml, when the commit changes the
+# workflows or a shell script. zizmor runs offline here; CI also runs its
+# online audits.
+if git diff --cached --name-only | grep -qE '^\.github/|^mise\.toml$|\.sh$'; then
     if ! command -v mise >/dev/null; then
         echo "mise is not installed, see https://mise.jdx.dev" >&2
         exit 1
     fi
     mise exec -- actionlint
+    git ls-files -z '*.sh' | xargs -0 mise exec -- shellcheck
     mise exec -- zizmor --offline --quiet .
 fi
