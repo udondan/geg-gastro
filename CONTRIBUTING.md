@@ -92,6 +92,11 @@ live tests talk to the real portal.
   needed by tests only goes under a key other than its name, like
   `geg_gastro_sim`, so that its releases do not release the crates that test
   with it (see the root `Cargo.toml`).
+- CodeQL (`.github/workflows/codeql.yml`) runs from the Test workflow, one
+  analysis per language, each only when its `codeql-<language>` filter
+  matches. The `required` job covers it: a skipped analysis passes, and an
+  analysis fails on an alert of severity `error` or of security severity high
+  or above.
 
 ## Documentation
 
