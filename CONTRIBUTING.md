@@ -19,9 +19,10 @@ toolchain, like Homebrew's, misses new lints that then fail in CI.
 without features and once with `--all-features`. The workspace enables
 `clippy::pedantic` and forbids `unsafe_code`.
 
-The pre-commit hook needs qlty and `jq`. When the commit changes `.github/`
-or `mise.toml`, it also runs actionlint (with shellcheck) and zizmor in the
-versions of `mise.toml`, like CI, which needs mise.
+The pre-commit hook needs qlty and `jq`. When the commit changes `.github/`,
+`mise.toml` or a shell script, it also runs actionlint (with shellcheck),
+shellcheck over the shell scripts and zizmor in the versions of
+`mise.toml`, like CI, which needs mise.
 
 `mise run docker-build` builds the Docker image, and `mise run docker` also
 adds it to a profile of the Docker MCP Toolkit.
