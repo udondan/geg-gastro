@@ -8,7 +8,7 @@ You need a Rust stable toolchain (rustup recommended) and, for the git hooks,
 
 ```sh
 mise run hooks        # pre-commit: qlty, rustfmt, workflow lints; pre-push: patch coverage
-mise run lint test
+mise run lint ::: test
 ```
 
 Where rustup is installed, the mise tasks and the hooks put its latest stable
