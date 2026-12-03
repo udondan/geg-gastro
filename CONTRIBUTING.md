@@ -7,15 +7,15 @@ You need a Rust stable toolchain (rustup recommended) and, for the git hooks,
 [mise](https://mise.jdx.dev), Docker and Python 3.
 
 ```sh
-make hooks   # pre-commit: qlty, rustfmt, workflow lints; pre-push: patch coverage
-make lint test
+mise run hooks        # pre-commit: qlty, rustfmt, workflow lints; pre-push: patch coverage
+mise run lint ::: test
 ```
 
-Where rustup is installed, `make` and the hooks put its latest stable
+Where rustup is installed, the mise tasks and the hooks put its latest stable
 toolchain first in PATH, like CI, also for clippy and rustfmt. An older
 toolchain, like Homebrew's, misses new lints that then fail in CI.
 
-`make lint` runs `cargo fmt --check` and clippy with `-D warnings`, once
+`mise run lint` runs `cargo fmt --check` and clippy with `-D warnings`, once
 without features and once with `--all-features`. The workspace enables
 `clippy::pedantic` and forbids `unsafe_code`.
 
@@ -29,7 +29,7 @@ adds it to a profile of the Docker MCP Toolkit.
 
 ## Tests
 
-`make test` runs `cargo test --workspace --all-features`. One test:
+`mise run test` runs `cargo test --workspace --all-features`. One test:
 
 ```sh
 cargo test -p <crate> --test <file> -- <name>
@@ -49,11 +49,11 @@ GEG_GASTRO_UPDATE_GOLDEN=1 cargo test -p geg-gastro --test mcp
 ```
 
 Every changed line must be covered by tests, as Codecov checks on pull
-requests. The pre-push hook runs `make coverage`, which checks that locally:
-it measures in a Linux container (Docker), because CI measures on Linux,
-which counts lines that macOS does not, like error paths, and compares with
-`scripts/patch-coverage.py` (Python 3). `GEG_GASTRO_COVERAGE=native make
-coverage` uses the local `cargo-llvm-cov` instead. Run it before every push.
+requests. The pre-push hook runs `mise run coverage`, which checks that
+locally: it measures in a Linux container (Docker), because CI measures on
+Linux, which counts lines that macOS does not, like error paths, and compares
+with `scripts/patch-coverage.py` (Python 3). `GEG_GASTRO_COVERAGE=native mise
+run coverage` uses the local `cargo-llvm-cov` instead. Run it before every push.
 
 ## The real portal
 
@@ -63,11 +63,11 @@ the keychain. They print only `ok` or `failed` for each step, never data of
 the account.
 
 ```sh
-make live             # reads every page
-make live MODE=order  # orders a meal on a free day and cancels it again
+mise run live         # reads every page
+mise run live order   # orders a meal on a free day and cancels it again
 ```
 
-`MODE=order` spends money for a moment: it orders the meal of a day nobody
+`order` mode spends money for a moment: it orders the meal of a day nobody
 has a meal on yet, checks the balance, and cancels it before the deadline.
 It skips the test when the balance is too low. The workflow `live.yml` runs
 the read mode every night and the order mode every week, with the login of
