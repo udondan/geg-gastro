@@ -35,3 +35,36 @@ fi
 [tasks.docker]
 description = "Build the image and add it to a Docker MCP Toolkit profile"
 depends = ["docker-build", "docker-register"]
+
+[tasks.build]
+description = "Build the whole workspace"
+run = "scripts/cargo.sh build --workspace"
+
+[tasks.release]
+description = "Build the geg-gastro binary in release mode"
+run = "scripts/cargo.sh build --release -p geg-gastro"
+
+[tasks.run]
+description = "Run the geg-gastro binary"
+run = "scripts/cargo.sh run -p geg-gastro"
+
+[tasks.test]
+description = "Run the workspace tests with every feature"
+run = "scripts/cargo.sh test --workspace --all-features"
+
+[tasks.lint]
+description = "Check formatting and run clippy, with and without features"
+run = "scripts/lint.sh"
+
+[tasks.coverage]
+description = "Check that the tests cover every line changed against origin/main"
+run = ".githooks/pre-push"
+
+[tasks.live]
+description = "Live tests against the real portal: read every page, or order a meal and cancel it (read|order)"
+usage = 'arg "[mode]" default="read" help="read reads every page; order orders a meal and cancels it"'
+run = 'bash scripts/live.sh "$usage_mode"'
+
+[tasks.hooks]
+description = "Link the git hooks into the shared hooks directory"
+run = "scripts/hooks.sh"
