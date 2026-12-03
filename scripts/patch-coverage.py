@@ -11,7 +11,7 @@ do the files that `codecov.yml` ignores.
 """
 
 import re
-import subprocess
+import subprocess  # nosec B404 - runs git with fixed arguments, no shell, no untrusted input
 import sys
 from pathlib import Path
 
@@ -21,7 +21,9 @@ IGNORED: set[str] = {"crates/geg-gastro/src/keychain.rs"}
 
 
 def git(*args):
-    return subprocess.run(
+    # git is resolved from PATH on purpose (portability); the arguments are
+    # literals from this script, never untrusted input, and no shell is used.
+    return subprocess.run(  # nosec B603 B607
         ["git", *args], check=True, capture_output=True, text=True
     ).stdout
 
