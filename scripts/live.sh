@@ -55,7 +55,7 @@ trap cleanup EXIT
 reason() {
 	local status
 	status=$(jq -r '.status // empty' "$1.err" 2>/dev/null) || status=""
-	if [[ "$status" =~ ^[a-z_]{1,40}$ ]]; then
+	if [[ $status =~ ^[a-z_]{1,40}$ ]]; then
 		echo "$status"
 	else
 		echo "unexpected answer"

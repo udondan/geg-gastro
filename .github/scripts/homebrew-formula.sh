@@ -9,10 +9,10 @@ base="https://github.com/udondan/geg-gastro/releases/download/geg-gastro-v$versi
 
 # Prints the url and sha256 lines of the archive for a target.
 archive() {
-  local file="geg-gastro-$version-$1.tar.gz"
-  local sum
-  sum=$(sha256sum "$dir/$file" | cut -d' ' -f1)
-  printf '      url "%s/%s"\n      sha256 "%s"\n' "$base" "$file" "$sum"
+	local file="geg-gastro-$version-$1.tar.gz"
+	local sum
+	sum=$(sha256sum "$dir/$file" | cut -d' ' -f1)
+	printf '      url "%s/%s"\n      sha256 "%s"\n' "$base" "$file" "$sum"
 }
 
 cat <<EOF
