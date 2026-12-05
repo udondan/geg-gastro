@@ -1,0 +1,155 @@
+# For a guide to configuration, visit https://qlty.sh/d/config
+# Or for a full reference, visit https://qlty.sh/d/qlty-toml
+config_version = "0"
+
+exclude_patterns = [
+  "*_min.*",
+  "*-min.*",
+  "*.min.*",
+  "**/.yarn/**",
+  "**/*.d.ts",
+  "**/assets/**",
+  "**/bower_components/**",
+  "**/build/**",
+  "**/cache/**",
+  "**/config/**",
+  "**/db/**",
+  "**/deps/**",
+  "**/dist/**",
+  "**/extern/**",
+  "**/external/**",
+  "**/generated/**",
+  "**/Godeps/**",
+  "**/gradlew/**",
+  "**/mvnw/**",
+  "**/node_modules/**",
+  "**/protos/**",
+  "**/seed/**",
+  "**/target/**",
+  "**/templates/**",
+  "**/testdata/**",
+  "**/vendor/**",
+  "**/.claude/**",
+  # Synthetic portal pages (HTML), not code.
+  "crates/geg-gastro-sim/fixtures/**",
+]
+
+test_patterns = [
+  "**/test/**",
+  "**/tests/**",
+  "**/spec/**",
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/*_test.*",
+  "**/*_spec.*",
+  "**/test_*.*",
+  "**/spec_*.*",
+]
+
+[smells]
+mode = "block"
+
+[[source]]
+name = "default"
+default = true
+
+# Linters run by qlty (locally and in the pre-commit hook, and `qlty check
+# --all` in CI). actionlint, zizmor and shellcheck also run directly in the
+# `actions` job of test.yml, and clippy/rustfmt in the `build` job; the plugins
+# here are defense-in-depth and cover the local/pre-commit path.
+
+[[plugin]]
+name = "yamllint"
+
+[[plugin]]
+name = "markdownlint"
+
+[[plugin]]
+name = "gitleaks"
+
+[[plugin]]
+name = "shellcheck"
+
+[[plugin]]
+name = "shfmt"
+
+[[plugin]]
+name = "hadolint"
+
+# Dockerfile plus a configuration and secret scan. The secret scope stays at
+# config + fs-secret; no fs-vuln scope.
+[[plugin]]
+name = "trivy"
+drivers = ["config", "fs-secret"]
+
+# Only ruff's lint driver; formatting is not delegated to ruff here.
+[[plugin]]
+name = "ruff"
+drivers = ["lint"]
+
+[[plugin]]
+name = "bandit"
+
+# The docs wrap prose in long lines, which the editor keeps, so the line-length
+# rule only adds noise. Consecutive blank lines in the hand-written docs are
+# intentional spacing.
+[[triage]]
+match.rules = ["markdownlint:MD013"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["markdownlint:MD012"]
+set.ignored = true
+
+# The release-please CHANGELOGs repeat section headings like "Features" across
+# versions and are machine-generated, so their duplicate-heading and formatting
+# findings don't apply; the generator owns their format entirely.
+[[triage]]
+match.rules = ["markdownlint:MD024"]
+set.ignored = true
+
+[[exclude]]
+plugins = ["markdownlint"]
+file_patterns = ["**/CHANGELOG.md"]
+
+# GitHub Actions uses the `on:` key, which yamllint reads as the truthy value
+# "on".
+[[triage]]
+match.rules = ["yamllint:truthy"]
+set.ignored = true
+
+# Line length, comment spacing and the document start marker are YAML
+# formatting choices this project makes deliberately (long lines, no leading
+# `---`); yamllint's defaults only add style noise.
+[[triage]]
+match.rules = ["yamllint:line-length"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["yamllint:comments"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["yamllint:document-start"]
+set.ignored = true
+
+# The Docker MCP Toolkit expects exactly these label keys (com.docker.desktop.mcp*).
+[[triage]]
+match.rules = ["hadolint:DL3048"]
+match.file_patterns = ["Dockerfile"]
+set.ignored = true
+
+# musl-dev is pulled with --no-cache in an ephemeral build stage. Pinning an
+# Alpine package version breaks the build as soon as that version leaves the
+# repository, so the version stays unpinned here.
+[[triage]]
+match.rules = ["hadolint:DL3018"]
+match.file_patterns = ["Dockerfile"]
+set.ignored = true
+
+# The image runs a stdio MCP server or the CLI. There is no port or process a
+# HEALTHCHECK could probe.
+[[triage]]
+match.rules = ["trivy:DS-0026"]
+match.file_patterns = ["Dockerfile"]
+set.ignored = true

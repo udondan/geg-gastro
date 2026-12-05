@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.udondan/geg-gastro",
+  "title": "GEG Gastro school meals (unofficial)",
+  "description": "Menu, orders, balance and invoices of a GEG Gastro school meal account; orders and cancels meals",
+  "version": "1.2.0",
+  "repository": {
+    "url": "https://github.com/udondan/geg-gastro",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "docker.io/udondan/geg-gastro:0.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "GEG_GASTRO_USERNAME",
+          "description": "Username of the GEG Gastro ordering portal. Without it, every tool answers credentials_missing.",
+          "isRequired": true,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "GEG_GASTRO_PASSWORD",
+          "description": "Password of the GEG Gastro ordering portal. Without it, every tool answers credentials_missing.",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
