@@ -1,0 +1,19 @@
+# Server definition for the Docker MCP Toolkit.
+# Add it to a profile with `mise run docker-register` (see README, section Docker).
+name: geg-gastro
+type: server
+image: udondan/geg-gastro:latest
+title: GEG Gastro school meals (unofficial)
+description: Reads the menu, orders, balance, invoices and standing orders of a GEG Gastro school meal account, and orders and cancels meals.
+secrets:
+  - name: geg-gastro.username
+    env: GEG_GASTRO_USERNAME
+    example: max.mustermann
+    description: Username of the GEG Gastro ordering portal
+  - name: geg-gastro.password
+    env: GEG_GASTRO_PASSWORD
+    example: secret
+    description: Password of the GEG Gastro ordering portal
+# Keeps the session of the portal, so that not every call logs in again.
+volumes:
+  - geg-gastro-state:/home/geg-gastro/.local/state/geg-gastro

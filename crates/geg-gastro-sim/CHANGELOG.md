@@ -1,0 +1,21 @@
+# Changelog
+
+## [1.1.0](https://github.com/udondan/geg-gastro/compare/geg-gastro-sim-v1.0.0...geg-gastro-sim-v1.1.0) (2026-11-30)
+
+
+### Features
+
+* persist the portal session across processes ([#13](https://github.com/udondan/geg-gastro/issues/13)) ([64e711b](https://github.com/udondan/geg-gastro/commit/64e711b4881ae92b5316c5b541daa677e0e90908)), closes [#12](https://github.com/udondan/geg-gastro/issues/12)
+
+## 1.0.0 (2026-11-30)
+
+
+### Features
+
+* order and cancel meals ([#5](https://github.com/udondan/geg-gastro/issues/5)) ([fe8a5fd](https://github.com/udondan/geg-gastro/commit/fe8a5fdd7240c97881dbe97edd3bc23f5596723e))
+* read portal data ([#3](https://github.com/udondan/geg-gastro/issues/3)) ([53cdcb0](https://github.com/udondan/geg-gastro/commit/53cdcb0ffedc6a96138a57ce621380a1dfa16c90))
+
+
+### Bug Fixes
+
+* send orders the way the script of the portal's page does ([#9](https://github.com/udondan/geg-gastro/issues/9)) ([f9ace67](https://github.com/udondan/geg-gastro/commit/f9ace67b7f41b0e1d899171136009a6a73f33f04))
