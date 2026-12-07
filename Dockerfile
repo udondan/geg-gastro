@@ -28,7 +28,7 @@ COPY dist/${TARGETARCH}/geg-gastro /usr/local/bin/geg-gastro
 FROM ${BINARY} AS binary
 
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 LABEL com.docker.desktop.mcp="true"
 LABEL com.docker.desktop.mcp.name="geg-gastro"
