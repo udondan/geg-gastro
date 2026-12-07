@@ -3,7 +3,7 @@
   "name": "io.github.udondan/geg-gastro",
   "title": "GEG Gastro school meals (unofficial)",
   "description": "Menu, orders, balance and invoices of a GEG Gastro school meal account; orders and cancels meals",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "repository": {
     "url": "https://github.com/udondan/geg-gastro",
     "source": "github"
