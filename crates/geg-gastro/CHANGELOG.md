@@ -7,6 +7,12 @@
 
 * offer post-quantum key exchange (X25519MLKEM768) on HTTPS connections ([b2dc2d2](https://github.com/udondan/geg-gastro/commit/b2dc2d215a977e61baefc02f52f0e8474ccf885b))
 
+
+### Dependencies
+
+* geg-gastro-core 1.2.0
+  * offer post-quantum key exchange (X25519MLKEM768) on HTTPS connections ([b2dc2d2](https://github.com/udondan/geg-gastro/commit/b2dc2d215a977e61baefc02f52f0e8474ccf885b))
+
 ## [1.2.0](https://github.com/udondan/geg-gastro/compare/geg-gastro-v1.1.0...geg-gastro-v1.2.0) (2026-11-30)
 
 
