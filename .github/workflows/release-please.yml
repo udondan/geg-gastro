@@ -50,6 +50,17 @@ jobs:
             commit -m "chore: sync the workspace versions"
           git push
 
+      # Renovate updates the same dependency again and again between two
+      # releases, and Release Please lists every update. The notes and the
+      # changelogs below merge them into one entry with all pull requests.
+      # renovate.json keeps this pin up to date.
+      - uses: actions/checkout@v7
+        with:
+          repository: udondan/release-please-dedupe-changelog
+          ref: 413f01c39f381dd55279e2abd401d41583fff2b8 # v1.0.0
+          path: .release-please-dedupe-changelog
+          persist-credentials: false
+
       # Release Please lists a commit under every crate whose files it
       # changes. A commit with a crate as scope, like "feat(geg-gastro-core): …",
       # belongs to the notes of that crate only. A crate released with a
@@ -75,7 +86,8 @@ jobs:
             git checkout -q -B "$branch" FETCH_HEAD
             gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json body --jq .body |
               python3 "$RUNNER_TEMP/release-notes-scope.py" |
-              python3 "$RUNNER_TEMP/release-notes-dependencies.py" > "$RUNNER_TEMP/body.md"
+              python3 "$RUNNER_TEMP/release-notes-dependencies.py" |
+              python3 -I .release-please-dedupe-changelog/release_please_dedupe_changelog notes > "$RUNNER_TEMP/body.md"
             python3 "$RUNNER_TEMP/release-notes-changelogs.py" < "$RUNNER_TEMP/body.md"
             if ! git diff --quiet; then
               git add crates/*/CHANGELOG.md
