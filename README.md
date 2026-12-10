@@ -1,6 +1,12 @@
 # geg-gastro
 
-![geg-gastro – School meal orders. CLI & MCP.](https://raw.githubusercontent.com/udondan/geg-gastro/main/docs/banner.webp)
+<!-- markdownlint-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/udondan/geg-gastro/main/docs/banner-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/udondan/geg-gastro/main/docs/banner-light.webp">
+  <img alt="geg-gastro: School meal orders. CLI & MCP." src="https://raw.githubusercontent.com/udondan/geg-gastro/main/docs/banner-light.webp">
+</picture>
+<!-- markdownlint-enable MD033 -->
 
 [![Release](https://img.shields.io/github/v/release/udondan/geg-gastro?filter=geg-gastro-v*&label=release)](https://github.com/udondan/geg-gastro/releases/latest)
 [![Docker](https://img.shields.io/docker/v/udondan/geg-gastro?sort=semver&label=docker)](https://hub.docker.com/r/udondan/geg-gastro)
