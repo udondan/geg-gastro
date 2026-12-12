@@ -1,0 +1,13 @@
+target
+lcov.info
+.claude/
+# Personal values that must never reach a fixture (real names, facilities, account data).
+.private-patterns
+# Raw portal pages stay outside the repository; this catches one saved here by mistake.
+/captures/
+# Local qlty cache links
+.qlty/logs
+.qlty/out
+.qlty/plugin_cachedir
+.qlty/results
+__pycache__/

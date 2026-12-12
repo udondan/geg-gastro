@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+repository = "https://github.com/udondan/geg-gastro"
+authors = ["Daniel Schroeder"]
+
+# Library crates (geg-gastro-core, geg-gastro-sim) use regular version
+# requirements, so their users don't run into version conflicts. The
+# geg-gastro binary declares its own dependencies with exact versions.
+# Cargo.lock pins every build.
+[workspace.dependencies]
+geg-gastro-core = { path = "crates/geg-gastro-core", version = "1.2.0" }
+
+# Dependencies of the tests only, under a key other than the crate name.
+# Release Please releases every crate that depends on a released crate, and it
+# finds those dependencies by their key, in dev-dependencies too. Under this
+# key, a release of geg-gastro-sim releases no crate that needs it for its
+# tests only. Keep the key.
+geg_gastro_sim = { package = "geg-gastro-sim", path = "crates/geg-gastro-sim" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
