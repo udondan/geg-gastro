@@ -1,0 +1,24 @@
+[package]
+name = "geg-gastro-sim"
+version = "1.1.0"
+description = "Fake GEG Gastro ordering portal for tests, with synthetic data and injected errors (unofficial, not affiliated with GEG Gastro Service GmbH)"
+keywords = ["geg-gastro", "school-meals", "testing", "mock"]
+categories = ["development-tools::testing"]
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+form_urlencoded = "1.2.3"
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+tokio = { version = "1.54.1", features = ["net", "rt", "signal", "time"] }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true
