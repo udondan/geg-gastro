@@ -27,7 +27,7 @@ serde_json = "1.0.157"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["sync"] }
 toml = "1.2.3"
-tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 webpki-roots = "1.0.12"
 
 [dev-dependencies]
