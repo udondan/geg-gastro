@@ -102,10 +102,12 @@ live tests talk to the real portal.
 
 ## Documentation
 
-Keep the README (commands, MCP tools, configuration, environment variables),
-[SECURITY.md](SECURITY.md) and the agent skill in
-[skills/geg-gastro/SKILL.md](skills/geg-gastro/SKILL.md) in step with the
-code they describe.
+Keep these in step with the code they describe: the README (commands, MCP
+tools, configuration, environment variables), [SECURITY.md](SECURITY.md), the
+agent skill in [skills/geg-gastro/SKILL.md](skills/geg-gastro/SKILL.md) and
+the Docker Hub page in [DOCKERHUB.md](DOCKERHUB.md) (quick start, commands,
+variables, MCP tools, tags; at most 25,000 bytes, absolute links only). The
+publish workflow sets the page on every release.
 
 ## Commits
 
