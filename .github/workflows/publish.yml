@@ -11,6 +11,14 @@ name: Publish
 #   Docker image, updates the Homebrew formula and publishes the server to
 #   the MCP Registry.
 #
+# A run can be started by hand for an existing tag (input "tag"), with the
+# workflow of main: a run started by the tag uses the workflow of the tag, so
+# only this way can a fixed workflow finish a release whose run failed. Every
+# step skips what is published already: crates on crates.io, the image on
+# Docker Hub, assets of a published release, the version in the MCP Registry
+# and an unchanged Homebrew formula. For the latest release it only sets the
+# description on Docker Hub again.
+#
 # Pull requests that change the release build everything without uploading,
 # publishing or signing anything.
 
@@ -29,24 +37,51 @@ on:
       - Dockerfile
       - release-please-config.json
       - crates/geg-gastro/server.json
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to finish, e.g. geg-gastro-v1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
   # Empty for pull requests: nothing is uploaded or published then.
-  TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+  TAG: ${{ github.event_name != 'pull_request' && (inputs.tag || github.ref_name) || '' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  # A tag given by hand must be a release tag of this repository that exists.
+  # Every other job depends on this one.
+  check-tag:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check the tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! $TAG =~ ^geg-gastro(-core|-sim)?-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent
+
   # crates.io accepts the crates from this workflow in the environment
   # crates-io (Trusted Publishing), so no token is stored in the repository.
   crates:
     name: crates.io
-    if: github.ref_type == 'tag'
+    needs: check-tag
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -58,6 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - run: rustup update stable && rustup default stable
@@ -72,6 +108,7 @@ jobs:
   # Checks on pull requests that all crates can be packaged together.
   crates-check:
     name: crates.io (check)
+    needs: check-tag
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -80,6 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - run: rustup update stable && rustup default stable
@@ -88,7 +126,8 @@ jobs:
 
   binaries:
     name: Binary ${{ matrix.target }}
-    if: github.event_name == 'pull_request' || startsWith(github.ref_name, 'geg-gastro-v')
+    needs: check-tag
+    if: github.event_name == 'pull_request' || startsWith(inputs.tag || github.ref_name, 'geg-gastro-v')
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +161,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - name: Install the toolchain
@@ -202,8 +242,8 @@ jobs:
           ARCHIVE: ${{ steps.pack.outputs.archive }}
         run: |
           if [[ $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) != true ]]; then
-            echo "::error::Release $TAG is published already; immutable releases take no more assets."
-            exit 1
+            echo "::notice::Release $TAG is published already and keeps its assets."
+            exit 0
           fi
           gh release upload "$TAG" "$ARCHIVE" --clobber --repo "$GITHUB_REPOSITORY"
 
@@ -245,16 +285,22 @@ jobs:
         if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/SHA256SUMS.txt dist/SHA256SUMS.txt.asc --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          if [[ $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) != true ]]; then
+            echo "::notice::Release $TAG is published already and keeps its checksums."
+            exit 0
+          fi
+          gh release upload "$TAG" dist/SHA256SUMS.txt dist/SHA256SUMS.txt.asc --clobber --repo "$GITHUB_REPOSITORY"
 
   # The image copies the musl binaries built above, so no Rust is compiled
   # under emulation. Docker Hub has no OIDC for personal accounts, so the push
   # uses an access token. It lives in the environment docker-hub, which only
-  # geg-gastro-v* tags may use; pull requests build without it.
+  # geg-gastro-v* tags and main (runs started by hand) may use; pull requests
+  # build without it.
   docker:
     name: Docker
     needs: binaries
-    environment: ${{ github.ref_type == 'tag' && 'docker-hub' || '' }}
+    environment: ${{ github.event_name != 'pull_request' && 'docker-hub' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -263,6 +309,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - uses: actions/download-artifact@v8
@@ -291,24 +338,54 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Tag geg-gastro-v1.2.3 → 1.2.3, 1.2, 1 and latest.
+      - name: Version of the image
+        id: version
+        if: env.TAG != ''
+        run: |
+          version=${TAG#geg-gastro-v}
+          minor=${version%.*}
+          {
+            echo "version=$version"
+            echo "minor=$minor"
+            echo "major=${minor%.*}"
+          } >>"$GITHUB_OUTPUT"
+
+      # Version tags on Docker Hub are immutable. When a run is repeated after
+      # the push, the image is taken as it is and only signed and run again.
+      - name: Look for the image on Docker Hub
+        id: existing
+        if: env.TAG != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if manifest=$(docker buildx imagetools inspect "udondan/geg-gastro:$VERSION" --format '{{json .Manifest}}' 2>/dev/null); then
+            digest=$(jq -r .digest <<<"$manifest")
+            echo "::notice::udondan/geg-gastro:$VERSION exists already ($digest), the push is skipped."
+            echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          fi
+
       - id: meta
+        if: steps.existing.outputs.digest == ''
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
+          # Labels from the checkout, which is the tag when started by hand.
+          context: git
           images: udondan/geg-gastro
           flavor: latest=false
           tags: |
-            type=match,pattern=geg-gastro-v(\d+\.\d+\.\d+),group=1
-            type=match,pattern=geg-gastro-v(\d+\.\d+)\.\d+,group=1
-            type=match,pattern=geg-gastro-v(\d+)\.\d+\.\d+,group=1
-            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=${{ steps.version.outputs.version }},enable=${{ env.TAG != '' }}
+            type=raw,value=${{ steps.version.outputs.minor }},enable=${{ env.TAG != '' }}
+            type=raw,value=${{ steps.version.outputs.major }},enable=${{ env.TAG != '' }}
+            type=raw,value=latest,enable=${{ env.TAG != '' }}
 
       - id: push
+        if: steps.existing.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           build-args: BINARY=prebuilt
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref_type == 'tag' }}
+          push: ${{ env.TAG != '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
@@ -319,17 +396,43 @@ jobs:
       - name: Sign the image
         if: env.TAG != ''
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
         run: cosign sign --yes "udondan/geg-gastro@${DIGEST}"
 
       - name: Run the image on both platforms
         if: env.TAG != ''
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
         run: |
           for platform in linux/amd64 linux/arm64; do
             docker run --rm --platform "$platform" "udondan/geg-gastro@${DIGEST}" --version
           done
+
+  # The page on Docker Hub is DOCKERHUB.md, written for the image; Docker Hub
+  # takes at most 25,000 bytes. Needs a token with the Read, Write, Delete
+  # scope.
+  docker-description:
+    name: Docker Hub description
+    needs: docker
+    if: github.event_name != 'pull_request'
+    environment: docker-hub
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: udondan/geg-gastro
+          short-description: "Unofficial CLI and MCP server for GEG Gastro school meals: menu, orders, balance, invoices"
+          readme-filepath: ./DOCKERHUB.md
 
   # Publishes the draft release once everything is attached. Only geg-gastro
   # releases become the latest release of the repository.
@@ -339,12 +442,14 @@ jobs:
       - crates
       - checksums
       - docker
+      - docker-description
     if: >-
-      !cancelled() && github.ref_type == 'tag'
+      !cancelled() && github.event_name != 'pull_request'
       && needs.crates.result == 'success'
-      && (startsWith(github.ref_name, 'geg-gastro-v')
+      && (startsWith(inputs.tag || github.ref_name, 'geg-gastro-v')
           && needs.checksums.result == 'success' && needs.docker.result == 'success'
-        || !startsWith(github.ref_name, 'geg-gastro-v'))
+          && needs.docker-description.result == 'success'
+        || !startsWith(inputs.tag || github.ref_name, 'geg-gastro-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -353,8 +458,13 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          LATEST: ${{ startsWith(github.ref_name, 'geg-gastro-v') }}
-        run: gh release edit "$TAG" --draft=false --latest="$LATEST" --repo "$GITHUB_REPOSITORY"
+          LATEST: ${{ startsWith(inputs.tag || github.ref_name, 'geg-gastro-v') }}
+        run: |
+          if [[ $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) != true ]]; then
+            echo "::notice::Release $TAG is published already."
+            exit 0
+          fi
+          gh release edit "$TAG" --draft=false --latest="$LATEST" --repo "$GITHUB_REPOSITORY"
 
   # Lists the server in the MCP Registry as io.github.udondan/geg-gastro, once
   # the release with its image is published. The registry accepts the
@@ -366,7 +476,7 @@ jobs:
     needs:
       - docker
       - release
-    if: startsWith(github.ref_name, 'geg-gastro-v')
+    if: github.event_name != 'pull_request' && startsWith(inputs.tag || github.ref_name, 'geg-gastro-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -377,11 +487,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
+      # A version in the registry cannot be published again.
+      - name: Look for the version in the registry
+        id: listed
+        run: |
+          version=${TAG#geg-gastro-v}
+          url="https://registry.modelcontextprotocol.io/v0/servers/io.github.udondan%2Fgeg-gastro/versions/$version"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$url")
+          case $status in
+          200)
+            echo "::notice::Version $version is in the MCP Registry already, publishing is skipped."
+            echo "listed=true" >>"$GITHUB_OUTPUT"
+            ;;
+          404) ;;
+          *)
+            echo "::error::The MCP Registry answered $status."
+            exit 1
+            ;;
+          esac
+
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.listed.outputs.listed != 'true'
 
       - name: Download and verify mcp-publisher
+        if: steps.listed.outputs.listed != 'true'
         run: |
           os="$(uname -s | tr '[:upper:]' '[:lower:]')"
           arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
@@ -401,6 +533,7 @@ jobs:
       # Release Please keeps .version in step with the crate; the image tag in
       # .identifier follows it here.
       - name: Set the image of the release
+        if: steps.listed.outputs.listed != 'true'
         run: |
           version=${TAG#geg-gastro-v}
           file=crates/geg-gastro/server.json
@@ -413,8 +546,10 @@ jobs:
           cat server.json
 
       - run: ./mcp-publisher login github-oidc
+        if: steps.listed.outputs.listed != 'true'
 
       - run: ./mcp-publisher publish server.json
+        if: steps.listed.outputs.listed != 'true'
 
   # Checks server.json on pull requests against the schema it names, and that
   # the Dockerfile labels the image with its name. `mcp-publisher validate`
@@ -422,6 +557,7 @@ jobs:
   # fail pull requests.
   mcp-registry-check:
     name: MCP Registry (check)
+    needs: check-tag
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -430,6 +566,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - name: Validate server.json
@@ -443,8 +580,9 @@ jobs:
           name=$(jq -r .name crates/geg-gastro/server.json)
           grep -qxF "LABEL io.modelcontextprotocol.server.name=\"$name\"" Dockerfile
 
-  # The formula points to the archives of the published release. Pull
-  # requests print the formula without pushing it.
+  # The formula points to the archives of the published release, so releases
+  # take their checksums from there, not from the archives built in this run.
+  # Pull requests print the formula without pushing it.
   homebrew:
     name: Homebrew
     needs:
@@ -455,11 +593,13 @@ jobs:
       && (github.event_name == 'pull_request' || needs.release.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      contents: read # download the archives of the release
     steps:
       # The geg-gastro scripts, from this commit.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
           path: geg-gastro
 
@@ -468,14 +608,21 @@ jobs:
       - uses: actions/checkout@v7
         with: # zizmor: ignore[artipacked] pushes the formula to the tap repository
           repository: udondan/homebrew-software
-          token: ${{ github.ref_type == 'tag' && secrets.OVERRIDE_TOKEN || github.token }}
+          token: ${{ github.event_name != 'pull_request' && secrets.OVERRIDE_TOKEN || github.token }}
           path: tap
 
       - uses: actions/download-artifact@v8
+        if: env.TAG == ''
         with:
           pattern: binary-*
           path: dist
           merge-multiple: true
+
+      - name: Download the archives of the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --dir dist
 
       - name: Update the formula
         run: |
@@ -484,6 +631,10 @@ jobs:
           cat tap/geg-gastro.rb
           cd tap
           git add geg-gastro.rb
+          if git diff --cached --quiet; then
+            echo "::notice::The formula is up to date."
+            exit 0
+          fi
           git -c user.name=udondan -c user.email=6443408+udondan@users.noreply.github.com \
             commit -m "geg-gastro ${version:-0.0.0}"
           if [[ -n $TAG ]]; then
