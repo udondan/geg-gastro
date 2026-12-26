@@ -23,6 +23,7 @@ command, it runs the CLI. A container has no keychain, so the login of the
 portal comes from the environment:
 
 ```sh
+read -rsp 'Password: ' GEG_GASTRO_PASSWORD
 export GEG_GASTRO_USERNAME=you@example.org GEG_GASTRO_PASSWORD
 alias geg-gastro='docker run --rm -i -e GEG_GASTRO_USERNAME -e GEG_GASTRO_PASSWORD -v geg-gastro-state:/home/geg-gastro/.local/state/geg-gastro udondan/geg-gastro'
 
@@ -35,6 +36,14 @@ The volume keeps the session of the portal between containers, so that not
 every container logs in again; without it, each one does. The image runs as
 UID 10001, which owns the directory of the volume. Without a login,
 `geg-gastro` sends nothing and answers `credentials_missing`.
+
+`invoices download` writes into the container. To keep the PDF, mount a
+directory and save it there:
+
+```sh
+docker run --rm -e GEG_GASTRO_USERNAME -e GEG_GASTRO_PASSWORD -v "$PWD:/out" \
+  udondan/geg-gastro invoices download <name> --file /out/invoice.pdf
+```
 
 ## MCP server
 
