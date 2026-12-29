@@ -21,6 +21,7 @@ const VAR: &str = "COMPLETE";
 pub(crate) const INSTALL: &str = r#"Install, so that the script follows updates of geg-gastro:
 
 bash:
+  mkdir -p ~/.local/share/bash-completion/completions
   echo 'eval "$(geg-gastro completion bash)"' \
     > ~/.local/share/bash-completion/completions/geg-gastro
 
@@ -29,10 +30,12 @@ zsh:
     > "${fpath[1]}/_geg-gastro"
 
 fish:
+  mkdir -p ~/.config/fish/completions
   echo 'geg-gastro completion fish | source' \
     > ~/.config/fish/completions/geg-gastro.fish
 
 elvish:
+  mkdir -p ~/.config/elvish
   echo 'eval (geg-gastro completion elvish | slurp)' >> ~/.config/elvish/rc.elv
 
 PowerShell:
