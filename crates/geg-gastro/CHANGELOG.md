@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/udondan/geg-gastro/compare/geg-gastro-v1.3.0...geg-gastro-v1.3.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* create the directories of the completion scripts ([#109](https://github.com/udondan/geg-gastro/issues/109)) ([9fd7d75](https://github.com/udondan/geg-gastro/commit/9fd7d7560c99aa3b97f6afdca21e6af21b87bc54))
+* never run the typed line when completing in PowerShell ([#111](https://github.com/udondan/geg-gastro/issues/111)) ([e415590](https://github.com/udondan/geg-gastro/commit/e41559040e82ceb05e1a04b1481c2402d20362b9))
+
 ## [1.3.0](https://github.com/udondan/geg-gastro/compare/geg-gastro-v1.2.0...geg-gastro-v1.3.0) (2026-12-07)
 
 
